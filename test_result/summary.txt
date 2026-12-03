@@ -1,0 +1,11 @@
+v01 (khuon_mat): pred=student_01, avg_conf=100.00%, counts={'student_01': 21}
+v02 (khuon_mat): pred=student_02, avg_conf=100.00%, counts={'student_02': 21}
+v03 (rac): pred=huu_co, avg_conf=99.51%, counts={'huu_co': 21}
+v04 (rac): pred=huu_co, avg_conf=99.63%, counts={'huu_co': 21}
+v05 (rac): pred=rac_con_lai, avg_conf=100.00%, counts={'rac_con_lai': 21}
+v06 (rac): pred=rac_con_lai, avg_conf=100.00%, counts={'rac_con_lai': 21}
+v07 (rac): pred=rac_con_lai, avg_conf=93.20%, counts={'rac_con_lai': 20}
+v08 (rac): pred=tai_che, avg_conf=100.00%, counts={'tai_che': 21}
+v09 (rac): pred=tai_che, avg_conf=100.00%, counts={'tai_che': 21}
+v10 (rac): pred=tai_che, avg_conf=99.90%, counts={'tai_che': 21}
+v11 (rac): pred=tai_che, avg_conf=100.00%, counts={'tai_che': 21}

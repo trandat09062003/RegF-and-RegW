@@ -15,7 +15,25 @@ Nhận diện khuôn mặt học sinh và phân loại rác thải (3 nhóm: h�
 pip install ultralytics opencv-python
 ```
 
-## Chạy thử trên webcam
+## Chạy thử bằng lệnh YOLO
+
+Test trực tiếp qua webcam (nhấn `q` để thoát):
+
+```bash
+# Phân loại rác
+yolo classify predict model=model/rac/best.pt source=0 show=True
+
+# Nhận diện khuôn mặt
+yolo classify predict model=model/khuon_mat/best.pt source=0 show=True
+```
+
+Test trên 1 ảnh có sẵn:
+
+```bash
+yolo classify predict model=model/rac/best.pt source=data/waste_dataset/val/tai_che/v08_f0150.jpg show=True
+```
+
+## Chạy thử bằng Python (webcam)
 
 ```python
 import cv2
@@ -47,3 +65,4 @@ cv2.destroyAllWindows()
 yolo classify train data=data/face_dataset model=yolo11n-cls.pt epochs=30 imgsz=224 batch=32
 yolo classify train data=data/waste_dataset model=yolo11n-cls.pt epochs=50 imgsz=224 batch=32
 ```
+

@@ -1,4 +1,5 @@
 import ctypes
+import glob
 import hashlib
 import os
 import subprocess
@@ -10,6 +11,8 @@ import winsound
 
 import cv2
 import numpy as np
+import torch
+import torch.nn.functional as F
 from ultralytics import YOLO
 
 # Models
@@ -30,6 +33,14 @@ WASTE_INFO = {
     "tai_che": ("RAC TAI CHE", "Đây là rác tái chế, mời bạn bỏ vào thùng tái chế!"),
     "rac_con_lai": ("RAC CON LAI", "Đây là rác còn lại, mời bạn bỏ vào thùng rác khác!"),
 }
+
+# Tinh vector dac trung (embedding) chuan cho tung hoc sinh de phat hien nguoi la
+FACE_CENTROIDS = {}
+for cls_key in FACE_NAMES:
+    imgs = sorted(glob.glob(f"data/face_dataset/train/{cls_key}/*.jpg"))[:15]
+    if imgs:
+        embs = F.normalize(torch.stack(face_model.embed(imgs, verbose=False)), dim=1)
+        FACE_CENTROIDS[cls_key] = F.normalize(embs.mean(dim=0, keepdim=True), dim=1)
 
 AUDIO_CACHE_DIR = "audio_cache"
 os.makedirs(AUDIO_CACHE_DIR, exist_ok=True)
@@ -106,6 +117,24 @@ def speak_async(text: str, fallback_ascii: str = ""):
     threading.Thread(target=_worker, daemon=True).start()
 
 
+def identify_face(face_crop) -> tuple[str, float]:
+    """Nhan dien khuon mat kem kiem tra do tuong dong embedding de loai nguoi la."""
+    if FACE_CENTROIDS:
+        emb = F.normalize(face_model.embed(face_crop, verbose=False)[0].unsqueeze(0), dim=1)
+        best_cls, best_sim = "nguoi_la", 0.0
+        for cls_key, centroid in FACE_CENTROIDS.items():
+            sim = float((emb @ centroid.T).item())
+            if sim > best_sim:
+                best_sim = sim
+                best_cls = cls_key
+        if best_sim < FACE_SIM_MIN:
+            return "nguoi_la", best_sim
+        return best_cls, best_sim
+
+    res = face_model(face_crop, verbose=False)[0]
+    return res.names[res.probs.top1], float(res.probs.top1conf.item())
+
+
 cap = cv2.VideoCapture(0)
 if not cap.isOpened():
     raise RuntimeError("Khong mo duoc webcam!")
@@ -118,10 +147,11 @@ last_candidate = None
 locked_banner = ""
 current_student_ascii = ""
 bg_gray = None
+prompted_face = False
 
 STABLE_REQUIRED = 8
 MOTION_THRESHOLD = 32.0
-FACE_CONF_MIN = 0.75
+FACE_SIM_MIN = 0.92  # Nguong cosine similarity (hoc sinh trong data ~0.99, nguoi la ~0.80-0.85)
 
 print("He thong 2 buoc da san sang:")
 print("  [B] Lay lai nen trong | [N] Chuyen nhanh Face/Waste | [SPACE] Chot tay | [R] Reset | [Q] Thoat")
@@ -135,6 +165,10 @@ while True:
     now = time.time()
 
     if state == "SCAN_FACE":
+        if not prompted_face:
+            speak_async("Mời bạn đưa khuôn mặt vào camera!", "Please show your face")
+            prompted_face = True
+
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         faces = face_cascade.detectMultiScale(gray, scaleFactor=1.2, minNeighbors=5, minSize=(90, 90))
 
@@ -145,28 +179,28 @@ while True:
             x2, y2 = min(w, x + fw + pad), min(h, y + fh + pad)
             face_crop = frame[y1:y2, x1:x2]
 
-            res = face_model(face_crop, verbose=False)[0]
-            cls_name = res.names[res.probs.top1]
-            conf = res.probs.top1conf.item()
+            cls_name, score = identify_face(face_crop)
+            box_col = (0, 165, 255) if cls_name == "nguoi_la" else (0, 255, 255)
+            cv2.rectangle(frame, (x1, y1), (x2, y2), box_col, 2)
 
-            cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 255, 255), 2)
-            if conf >= FACE_CONF_MIN:
-                if cls_name == last_candidate:
-                    stable_count += 1
+            if cls_name == last_candidate:
+                stable_count += 1
+            else:
+                last_candidate = cls_name
+                stable_count = 1
+
+            if stable_count >= STABLE_REQUIRED:
+                if cls_name == "nguoi_la":
+                    current_student_ascii = "Nguoi la"
+                    locked_banner = f"CHOT: NGUOI LA (khong co trong data: {score:.1%})"
+                    speak_async("Không nhận diện được, bạn là người lạ! Mời bạn đưa rác vào khung!", "Unknown person, please show waste")
                 else:
-                    last_candidate = cls_name
-                    stable_count = 1
-
-                if stable_count >= STABLE_REQUIRED:
                     ascii_name, vi_name = FACE_NAMES.get(cls_name, (cls_name, cls_name))
                     current_student_ascii = ascii_name
-                    locked_banner = f"CHOT KHUON MAT: {ascii_name} ({conf:.1%})"
+                    locked_banner = f"CHOT KHUON MAT: {ascii_name} ({score:.1%})"
                     speak_async(f"Xin chào {vi_name}, mời bạn đưa rác vào khung!", f"Hello {ascii_name}")
-                    state = "DONE_FACE"
-                    state_timer = now
-                    stable_count = 0
-                    last_candidate = None
-            else:
+                state = "DONE_FACE"
+                state_timer = now
                 stable_count = 0
                 last_candidate = None
         else:
@@ -179,8 +213,8 @@ while True:
     elif state == "DONE_FACE":
         cv2.rectangle(frame, (15, 15), (w - 15, 75), (0, 140, 0), -1)
         cv2.putText(frame, locked_banner, (25, 55),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 0), 3)
-        if now - state_timer >= 2.5:
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.85, (0, 255, 0), 3)
+        if now - state_timer >= 3.0:
             state = "SCAN_WASTE"
             bg_gray = None
             stable_count = 0
@@ -190,17 +224,25 @@ while True:
         x1, y1 = int(w * 0.25), int(h * 0.15)
         x2, y2 = int(w * 0.75), int(h * 0.85)
         roi = frame[y1:y2, x1:x2]
-        roi_gray = cv2.GaussianBlur(cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY), (15, 15), 0)
+        roi_gray_raw = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
+        roi_gray = cv2.GaussianBlur(roi_gray_raw, (15, 15), 0)
 
-        if bg_gray is None:
+        # Kiem tra xem co khuon mat nguoi trong khung rac khong -> khong nhan dien nguoi thanh rac
+        faces_in_roi = face_cascade.detectMultiScale(roi_gray_raw, scaleFactor=1.2, minNeighbors=5, minSize=(70, 70))
+        has_person_in_roi = len(faces_in_roi) > 0
+
+        if bg_gray is None and not has_person_in_roi:
             bg_gray = roi_gray.copy()
 
-        mean_diff = float(np.mean(cv2.absdiff(bg_gray, roi_gray)))
-        has_object = mean_diff > MOTION_THRESHOLD
-        box_color = (0, 255, 255) if has_object else (200, 200, 200)
+        has_object = False
+        if bg_gray is not None and not has_person_in_roi:
+            mean_diff = float(np.mean(cv2.absdiff(bg_gray, roi_gray)))
+            has_object = mean_diff > MOTION_THRESHOLD
+
+        box_color = (0, 0, 255) if has_person_in_roi else ((0, 255, 255) if has_object else (200, 200, 200))
         cv2.rectangle(frame, (x1, y1), (x2, y2), box_color, 3)
 
-        if has_object:
+        if has_object and not has_person_in_roi:
             res = waste_model(roi, verbose=False)[0]
             cls_name = res.names[res.probs.top1]
             conf = res.probs.top1conf.item()
@@ -223,9 +265,17 @@ while True:
             stable_count = 0
             last_candidate = None
 
-        msg = f"BUOC 2 ({current_student_ascii}): Dua rac vao khung..." if not has_object else "Phat hien vat, giu yen de chot..."
-        cv2.putText(frame, msg, (20, 45),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.75, (0, 255, 255), 2)
+        if has_person_in_roi:
+            msg = "Tranh mat khoi khung rac, chi dua vat vao!"
+            msg_col = (0, 0, 255)
+        elif not has_object:
+            msg = f"BUOC 2 ({current_student_ascii}): Dua rac vao khung..."
+            msg_col = (0, 255, 255)
+        else:
+            msg = "Phat hien vat, giu yen de chot..."
+            msg_col = (0, 255, 255)
+
+        cv2.putText(frame, msg, (20, 45), cv2.FONT_HERSHEY_SIMPLEX, 0.72, msg_col, 2)
 
     elif state == "DONE_WASTE":
         cv2.rectangle(frame, (15, 15), (w - 15, 75), (0, 140, 0), -1)
@@ -236,6 +286,7 @@ while True:
             stable_count = 0
             last_candidate = None
             current_student_ascii = ""
+            prompted_face = False
 
     cv2.putText(frame, "[B] Lay nen | [N] Doi buoc | [SPACE] Chot tay | [R] Reset | [Q] Thoat",
                 (15, h - 15), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
@@ -249,11 +300,13 @@ while True:
         stable_count = 0
         last_candidate = None
         current_student_ascii = ""
+        prompted_face = False
     elif key == ord("n"):
-        state = "SCAN_WASTE" if state.startswith("SCAN_FACE") else "SCAN_FACE"
+        state = "SCAN_WASTE" if state == "SCAN_FACE" else "SCAN_FACE"
         bg_gray = None
         stable_count = 0
         last_candidate = None
+        prompted_face = (state != "SCAN_FACE")
     elif key == ord("b") and state == "SCAN_WASTE":
         x1, y1 = int(w * 0.25), int(h * 0.15)
         x2, y2 = int(w * 0.75), int(h * 0.85)
@@ -261,13 +314,16 @@ while True:
         stable_count = 0
     elif key == 32:  # SPACE: ep chot nhanh
         if state == "SCAN_FACE":
-            res = face_model(frame, verbose=False)[0]
-            cls_name = res.names[res.probs.top1]
-            conf = res.probs.top1conf.item()
-            ascii_name, vi_name = FACE_NAMES.get(cls_name, (cls_name, cls_name))
-            current_student_ascii = ascii_name
-            locked_banner = f"CHOT KHUON MAT: {ascii_name} ({conf:.1%})"
-            speak_async(f"Xin chào {vi_name}, mời bạn đưa rác vào khung!", f"Hello {ascii_name}")
+            cls_name, score = identify_face(frame)
+            if cls_name == "nguoi_la":
+                current_student_ascii = "Nguoi la"
+                locked_banner = f"CHOT: NGUOI LA ({score:.1%})"
+                speak_async("Không nhận diện được, bạn là người lạ! Mời bạn đưa rác vào khung!", "Unknown person")
+            else:
+                ascii_name, vi_name = FACE_NAMES.get(cls_name, (cls_name, cls_name))
+                current_student_ascii = ascii_name
+                locked_banner = f"CHOT KHUON MAT: {ascii_name} ({score:.1%})"
+                speak_async(f"Xin chào {vi_name}, mời bạn đưa rác vào khung!", f"Hello {ascii_name}")
             state = "DONE_FACE"
             state_timer = now
         elif state == "SCAN_WASTE":

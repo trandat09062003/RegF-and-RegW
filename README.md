@@ -15,14 +15,15 @@ Nhận diện khuôn mặt học sinh và phân loại rác thải (3 nhóm: h�
 pip install ultralytics opencv-python
 ```
 
-## Chạy thử qua webcam (tự động chốt khi có vật đưa vào khung)
+## Chạy thử qua webcam (2 bước: Khuôn mặt → Rác + Loa báo)
 
 ```bash
 python run_webcam.py
 ```
 
-- Đưa rác vào khung giữa màn hình và giữ yên ~0.3s, hệ thống tự động chốt kết quả màu xanh lá (`CHOT: RAC TAI CHE / RAC HUU CO / RAC CON LAI`).
-- Phím tắt: `B` lấy lại nền trống, `SPACE` chốt thủ công, `R` reset, `Q` thoát.
+- **Bước 1**: Đưa khuôn mặt vào camera → tự động chốt tên học sinh (chữ xanh) + loa chào và mời bỏ rác.
+- **Bước 2**: Tự động chuyển sang quét rác → đưa rác vào khung giữa màn hình và giữ yên → tự động chốt loại rác (chữ xanh) + loa hướng dẫn bỏ đúng thùng, sau đó tự quay lại Bước 1.
+- Phím tắt: `B` lấy lại nền trống, `N` chuyển nhanh bước, `SPACE` chốt thủ công, `R` reset, `Q` thoát.
 
 ## Chạy thử bằng lệnh YOLO
 

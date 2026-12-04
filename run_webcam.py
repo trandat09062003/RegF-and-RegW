@@ -14,7 +14,8 @@ import numpy as np
 from ultralytics import YOLO
 
 # Models
-waste_model = YOLO("model/rac/best.pt")
+det_model = YOLO("model/rac/yolo11n.pt")      # Phat hien vat the thuc te (chai, ly, hoa qua...)
+waste_model = YOLO("model/rac/best.pt")       # Phan loai rac (la cay, tui nilon, vo snack, khau trang, hop sua...)
 face_cascade = cv2.CascadeClassifier(
     cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
 )
@@ -30,6 +31,23 @@ WASTE_INFO = {
     "huu_co": ("RAC HUU CO", "Đây là rác hữu cơ, mời bạn bỏ vào thùng hữu cơ!"),
     "tai_che": ("RAC TAI CHE", "Đây là rác tái chế, mời bạn bỏ vào thùng tái chế!"),
     "rac_con_lai": ("RAC CON LAI", "Đây là rác còn lại, mời bạn bỏ vào thùng rác khác!"),
+}
+
+# Anh xa cac vat the COCO sang 3 nhom rac
+COCO_TO_WASTE = {
+    "bottle": "tai_che",
+    "cup": "tai_che",
+    "wine glass": "tai_che",
+    "book": "tai_che",
+    "banana": "huu_co",
+    "apple": "huu_co",
+    "orange": "huu_co",
+    "broccoli": "huu_co",
+    "carrot": "huu_co",
+    "sandwich": "huu_co",
+    "pizza": "huu_co",
+    "donut": "huu_co",
+    "cake": "huu_co",
 }
 
 # Tinh vector dac trung khuon mat (SFace 128-D) cho tung hoc sinh trong data
@@ -103,7 +121,6 @@ def speak_async(text: str, fallback_ascii: str = ""):
                 if _play_mp3_windows(mp3_path):
                     return
 
-            # Fallback offline: Windows SpeechSynthesizer
             try:
                 msg = (fallback_ascii or text).replace("'", "")
                 subprocess.run(
@@ -141,6 +158,37 @@ def identify_face(face_crop) -> tuple[str, float]:
     return best_cls, best_sim
 
 
+def detect_waste_in_roi(roi, bg_gray, roi_gray_blur, has_person_in_roi):
+    """Ket hop YOLO object detection (chai, ly, hoa qua...) va model/rac/best.pt."""
+    det = det_model(roi, conf=0.35, verbose=False)[0]
+    for box in det.boxes:
+        cls_id = int(box.cls[0])
+        coco_name = det.names[cls_id]
+        conf = float(box.conf[0])
+        if coco_name == "person":
+            continue
+        bx1, by1, bx2, by2 = map(int, box.xyxy[0])
+        if coco_name in COCO_TO_WASTE:
+            return COCO_TO_WASTE[coco_name], conf, (bx1, by1, bx2, by2), coco_name
+
+        # Vat the khac duoc phat hien -> cat vung vat the dua qua model rac
+        crop = roi[max(0, by1):by2, max(0, bx1):bx2]
+        if crop.size > 0:
+            res = waste_model(crop, verbose=False)[0]
+            return res.names[res.probs.top1], float(res.probs.top1conf.item()), (bx1, by1, bx2, by2), coco_name
+
+    # Fallback: neu khong co nguoi va co vat moi dua vao khung -> dung model/rac/best.pt
+    if not has_person_in_roi and bg_gray is not None:
+        mean_diff = float(np.mean(cv2.absdiff(bg_gray, roi_gray_blur)))
+        if mean_diff > MOTION_THRESHOLD:
+            res = waste_model(roi, verbose=False)[0]
+            conf = float(res.probs.top1conf.item())
+            if conf >= 0.75:
+                return res.names[res.probs.top1], conf, None, "custom"
+
+    return None, 0.0, None, None
+
+
 cap = cv2.VideoCapture(0)
 if not cap.isOpened():
     raise RuntimeError("Khong mo duoc webcam!")
@@ -155,9 +203,9 @@ current_student_ascii = ""
 bg_gray = None
 prompted_face = False
 
-STABLE_REQUIRED = 8
+STABLE_REQUIRED = 6
 MOTION_THRESHOLD = 32.0
-SFACE_THRESHOLD = 0.50  # Nguoi trong data: 0.76 - 0.97 | Nguoi la: ~0.25
+SFACE_THRESHOLD = 0.50
 
 print("He thong 2 buoc da san sang:")
 print("  [B] Lay lai nen trong | [N] Chuyen nhanh Face/Waste | [SPACE] Chot tay | [R] Reset | [Q] Thoat")
@@ -226,8 +274,8 @@ while True:
             last_candidate = None
 
     elif state == "SCAN_WASTE":
-        x1, y1 = int(w * 0.25), int(h * 0.15)
-        x2, y2 = int(w * 0.75), int(h * 0.85)
+        x1, y1 = int(w * 0.20), int(h * 0.12)
+        x2, y2 = int(w * 0.80), int(h * 0.88)
         roi = frame[y1:y2, x1:x2]
         roi_gray_raw = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
         roi_gray = cv2.GaussianBlur(roi_gray_raw, (15, 15), 0)
@@ -238,28 +286,29 @@ while True:
         if bg_gray is None and not has_person_in_roi:
             bg_gray = roi_gray.copy()
 
-        has_object = False
-        if bg_gray is not None and not has_person_in_roi:
-            mean_diff = float(np.mean(cv2.absdiff(bg_gray, roi_gray)))
-            has_object = mean_diff > MOTION_THRESHOLD
+        waste_cls, waste_conf, obj_box, obj_tag = detect_waste_in_roi(
+            roi, bg_gray, roi_gray, has_person_in_roi
+        )
 
-        box_color = (0, 0, 255) if has_person_in_roi else ((0, 255, 255) if has_object else (200, 200, 200))
+        box_color = (0, 255, 255) if waste_cls else ((0, 0, 255) if has_person_in_roi else (200, 200, 200))
         cv2.rectangle(frame, (x1, y1), (x2, y2), box_color, 3)
 
-        if has_object and not has_person_in_roi:
-            res = waste_model(roi, verbose=False)[0]
-            cls_name = res.names[res.probs.top1]
-            conf = res.probs.top1conf.item()
+        if obj_box is not None:
+            bx1, by1, bx2, by2 = obj_box
+            cv2.rectangle(frame, (x1 + bx1, y1 + by1), (x1 + bx2, y1 + by2), (0, 255, 0), 2)
+            cv2.putText(frame, f"{obj_tag} -> {waste_cls}", (x1 + bx1, max(25, y1 + by1 - 8)),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.65, (0, 255, 0), 2)
 
-            if cls_name == last_candidate:
+        if waste_cls is not None:
+            if waste_cls == last_candidate:
                 stable_count += 1
             else:
-                last_candidate = cls_name
+                last_candidate = waste_cls
                 stable_count = 1
 
             if stable_count >= STABLE_REQUIRED:
-                ascii_label, speech = WASTE_INFO.get(cls_name, (cls_name, cls_name))
-                locked_banner = f"CHOT RAC: {ascii_label} ({conf:.1%})"
+                ascii_label, speech = WASTE_INFO.get(waste_cls, (waste_cls, waste_cls))
+                locked_banner = f"CHOT RAC: {ascii_label} ({waste_conf:.1%})"
                 speak_async(speech, ascii_label)
                 state = "DONE_WASTE"
                 state_timer = now
@@ -269,14 +318,14 @@ while True:
             stable_count = 0
             last_candidate = None
 
-        if has_person_in_roi:
-            msg = "Tranh mat khoi khung rac, chi dua vat vao!"
-            msg_col = (0, 0, 255)
-        elif not has_object:
-            msg = f"BUOC 2 ({current_student_ascii}): Dua rac vao khung..."
+        if waste_cls is not None:
+            msg = "Phat hien rac, giu yen de chot..."
             msg_col = (0, 255, 255)
+        elif has_person_in_roi:
+            msg = "Dua rac vao khung (khong chup mat)..."
+            msg_col = (0, 165, 255)
         else:
-            msg = "Phat hien vat, giu yen de chot..."
+            msg = f"BUOC 2 ({current_student_ascii}): Dua rac vao khung..."
             msg_col = (0, 255, 255)
 
         cv2.putText(frame, msg, (20, 45), cv2.FONT_HERSHEY_SIMPLEX, 0.72, msg_col, 2)
@@ -312,8 +361,8 @@ while True:
         last_candidate = None
         prompted_face = (state != "SCAN_FACE")
     elif key == ord("b") and state == "SCAN_WASTE":
-        x1, y1 = int(w * 0.25), int(h * 0.15)
-        x2, y2 = int(w * 0.75), int(h * 0.85)
+        x1, y1 = int(w * 0.20), int(h * 0.12)
+        x2, y2 = int(w * 0.80), int(h * 0.88)
         bg_gray = cv2.GaussianBlur(cv2.cvtColor(frame[y1:y2, x1:x2], cv2.COLOR_BGR2GRAY), (15, 15), 0)
         stable_count = 0
     elif key == 32:  # SPACE: ep chot nhanh
@@ -331,13 +380,17 @@ while True:
             state = "DONE_FACE"
             state_timer = now
         elif state == "SCAN_WASTE":
-            x1, y1 = int(w * 0.25), int(h * 0.15)
-            x2, y2 = int(w * 0.75), int(h * 0.85)
-            res = waste_model(frame[y1:y2, x1:x2], verbose=False)[0]
-            cls_name = res.names[res.probs.top1]
-            conf = res.probs.top1conf.item()
-            ascii_label, speech = WASTE_INFO.get(cls_name, (cls_name, cls_name))
-            locked_banner = f"CHOT RAC: {ascii_label} ({conf:.1%})"
+            x1, y1 = int(w * 0.20), int(h * 0.12)
+            x2, y2 = int(w * 0.80), int(h * 0.88)
+            roi = frame[y1:y2, x1:x2]
+            roi_gray = cv2.GaussianBlur(cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY), (15, 15), 0)
+            w_cls, w_conf, _, _ = detect_waste_in_roi(roi, bg_gray, roi_gray, False)
+            if w_cls is None:
+                res = waste_model(roi, verbose=False)[0]
+                w_cls = res.names[res.probs.top1]
+                w_conf = float(res.probs.top1conf.item())
+            ascii_label, speech = WASTE_INFO.get(w_cls, (w_cls, w_cls))
+            locked_banner = f"CHOT RAC: {ascii_label} ({w_conf:.1%})"
             speak_async(speech, ascii_label)
             state = "DONE_WASTE"
             state_timer = now

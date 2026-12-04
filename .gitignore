@@ -7,4 +7,6 @@ __pycache__/
 *.pt
 !model/khuon_mat/best.pt
 !model/rac/best.pt
+!model/rac/yolo11n.pt
+!model/rac/yolo11n.pt
 

@@ -11,16 +11,14 @@ import winsound
 
 import cv2
 import numpy as np
-import torch
-import torch.nn.functional as F
 from ultralytics import YOLO
 
 # Models
-face_model = YOLO("model/khuon_mat/best.pt")
 waste_model = YOLO("model/rac/best.pt")
 face_cascade = cv2.CascadeClassifier(
     cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
 )
+sface = cv2.FaceRecognizerSF.create("model/khuon_mat/sface.onnx", "")
 
 # (Ten hien thi ASCII cho OpenCV, Ten doc tieng Viet cho loa)
 FACE_NAMES = {
@@ -34,13 +32,24 @@ WASTE_INFO = {
     "rac_con_lai": ("RAC CON LAI", "Đây là rác còn lại, mời bạn bỏ vào thùng rác khác!"),
 }
 
-# Tinh vector dac trung (embedding) chuan cho tung hoc sinh de phat hien nguoi la
+# Tinh vector dac trung khuon mat (SFace 128-D) cho tung hoc sinh trong data
 FACE_CENTROIDS = {}
 for cls_key in FACE_NAMES:
-    imgs = sorted(glob.glob(f"data/face_dataset/train/{cls_key}/*.jpg"))[:15]
-    if imgs:
-        embs = F.normalize(torch.stack(face_model.embed(imgs, verbose=False)), dim=1)
-        FACE_CENTROIDS[cls_key] = F.normalize(embs.mean(dim=0, keepdim=True), dim=1)
+    feats = []
+    for p in sorted(glob.glob(f"data/face_dataset/train/{cls_key}/*.jpg"))[:20]:
+        img = cv2.imread(p)
+        if img is None:
+            continue
+        faces = face_cascade.detectMultiScale(
+            cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), 1.2, 5, minSize=(80, 80)
+        )
+        if len(faces) == 0:
+            continue
+        x, y, fw, fh = max(faces, key=lambda b: b[2] * b[3])
+        crop = cv2.resize(img[y : y + fh, x : x + fw], (112, 112))
+        feats.append(sface.feature(crop))
+    if feats:
+        FACE_CENTROIDS[cls_key] = np.mean(feats, axis=0)
 
 AUDIO_CACHE_DIR = "audio_cache"
 os.makedirs(AUDIO_CACHE_DIR, exist_ok=True)
@@ -118,21 +127,18 @@ def speak_async(text: str, fallback_ascii: str = ""):
 
 
 def identify_face(face_crop) -> tuple[str, float]:
-    """Nhan dien khuon mat kem kiem tra do tuong dong embedding de loai nguoi la."""
-    if FACE_CENTROIDS:
-        emb = F.normalize(face_model.embed(face_crop, verbose=False)[0].unsqueeze(0), dim=1)
-        best_cls, best_sim = "nguoi_la", 0.0
-        for cls_key, centroid in FACE_CENTROIDS.items():
-            sim = float((emb @ centroid.T).item())
-            if sim > best_sim:
-                best_sim = sim
-                best_cls = cls_key
-        if best_sim < FACE_SIM_MIN:
-            return "nguoi_la", best_sim
-        return best_cls, best_sim
-
-    res = face_model(face_crop, verbose=False)[0]
-    return res.names[res.probs.top1], float(res.probs.top1conf.item())
+    """Nhan dien khuon mat bang SFace embedding (nguoi trong data ~0.75-0.97, nguoi la ~0.25)."""
+    crop_112 = cv2.resize(face_crop, (112, 112))
+    feat = sface.feature(crop_112)
+    best_cls, best_sim = "nguoi_la", 0.0
+    for cls_key, centroid in FACE_CENTROIDS.items():
+        sim = float(sface.match(feat, centroid, cv2.FaceRecognizerSF_FR_COSINE))
+        if sim > best_sim:
+            best_sim = sim
+            best_cls = cls_key
+    if best_sim < SFACE_THRESHOLD:
+        return "nguoi_la", best_sim
+    return best_cls, best_sim
 
 
 cap = cv2.VideoCapture(0)
@@ -151,7 +157,7 @@ prompted_face = False
 
 STABLE_REQUIRED = 8
 MOTION_THRESHOLD = 32.0
-FACE_SIM_MIN = 0.92  # Nguong cosine similarity (hoc sinh trong data ~0.99, nguoi la ~0.80-0.85)
+SFACE_THRESHOLD = 0.50  # Nguoi trong data: 0.76 - 0.97 | Nguoi la: ~0.25
 
 print("He thong 2 buoc da san sang:")
 print("  [B] Lay lai nen trong | [N] Chuyen nhanh Face/Waste | [SPACE] Chot tay | [R] Reset | [Q] Thoat")
@@ -174,14 +180,13 @@ while True:
 
         if len(faces) > 0:
             x, y, fw, fh = max(faces, key=lambda b: b[2] * b[3])
-            pad = int(0.15 * fw)
-            x1, y1 = max(0, x - pad), max(0, y - pad)
-            x2, y2 = min(w, x + fw + pad), min(h, y + fh + pad)
-            face_crop = frame[y1:y2, x1:x2]
+            face_crop = frame[y : y + fh, x : x + fw]
 
             cls_name, score = identify_face(face_crop)
             box_col = (0, 165, 255) if cls_name == "nguoi_la" else (0, 255, 255)
-            cv2.rectangle(frame, (x1, y1), (x2, y2), box_col, 2)
+            cv2.rectangle(frame, (x, y), (x + fw, y + fh), box_col, 2)
+            cv2.putText(frame, f"{cls_name} ({score:.2f})", (x, max(25, y - 10)),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.7, box_col, 2)
 
             if cls_name == last_candidate:
                 stable_count += 1
@@ -192,12 +197,12 @@ while True:
             if stable_count >= STABLE_REQUIRED:
                 if cls_name == "nguoi_la":
                     current_student_ascii = "Nguoi la"
-                    locked_banner = f"CHOT: NGUOI LA (khong co trong data: {score:.1%})"
+                    locked_banner = f"CHOT: NGUOI LA (sim={score:.2f})"
                     speak_async("Không nhận diện được, bạn là người lạ! Mời bạn đưa rác vào khung!", "Unknown person, please show waste")
                 else:
                     ascii_name, vi_name = FACE_NAMES.get(cls_name, (cls_name, cls_name))
                     current_student_ascii = ascii_name
-                    locked_banner = f"CHOT KHUON MAT: {ascii_name} ({score:.1%})"
+                    locked_banner = f"CHOT KHUON MAT: {ascii_name} (sim={score:.2f})"
                     speak_async(f"Xin chào {vi_name}, mời bạn đưa rác vào khung!", f"Hello {ascii_name}")
                 state = "DONE_FACE"
                 state_timer = now
@@ -227,7 +232,6 @@ while True:
         roi_gray_raw = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
         roi_gray = cv2.GaussianBlur(roi_gray_raw, (15, 15), 0)
 
-        # Kiem tra xem co khuon mat nguoi trong khung rac khong -> khong nhan dien nguoi thanh rac
         faces_in_roi = face_cascade.detectMultiScale(roi_gray_raw, scaleFactor=1.2, minNeighbors=5, minSize=(70, 70))
         has_person_in_roi = len(faces_in_roi) > 0
 
@@ -317,12 +321,12 @@ while True:
             cls_name, score = identify_face(frame)
             if cls_name == "nguoi_la":
                 current_student_ascii = "Nguoi la"
-                locked_banner = f"CHOT: NGUOI LA ({score:.1%})"
+                locked_banner = f"CHOT: NGUOI LA (sim={score:.2f})"
                 speak_async("Không nhận diện được, bạn là người lạ! Mời bạn đưa rác vào khung!", "Unknown person")
             else:
                 ascii_name, vi_name = FACE_NAMES.get(cls_name, (cls_name, cls_name))
                 current_student_ascii = ascii_name
-                locked_banner = f"CHOT KHUON MAT: {ascii_name} ({score:.1%})"
+                locked_banner = f"CHOT KHUON MAT: {ascii_name} (sim={score:.2f})"
                 speak_async(f"Xin chào {vi_name}, mời bạn đưa rác vào khung!", f"Hello {ascii_name}")
             state = "DONE_FACE"
             state_timer = now

@@ -279,35 +279,18 @@ class SmartWasteApp:
         self.chat_log.pack(fill=tk.BOTH, expand=True, pady=(0, 6))
 
         self.mic_status = ttk.Label(chat_box, text="Mic: Đang tự động nghe...", foreground="#1b8a3b")
-        self.mic_status.pack(anchor="w", pady=(0, 4))
-
-        input_row = ttk.Frame(chat_box)
-        input_row.pack(fill=tk.X)
-        self.chat_entry = ttk.Entry(input_row)
-        self.chat_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 6))
-        self.chat_entry.bind("<Return>", lambda e: self.send_chat())
-        ttk.Button(input_row, text="Gửi", command=self.send_chat).pack(side=tk.RIGHT)
+        self.mic_status.pack(anchor="w", pady=(0, 2))
 
         # Phim tat
-        self.root.bind("<Key-b>", lambda e: self.reset_bg() if self.root.focus_get() != self.chat_entry else None)
-        self.root.bind("<Key-n>", lambda e: self.toggle_step() if self.root.focus_get() != self.chat_entry else None)
-        self.root.bind("<Key-r>", lambda e: self.reset_turn() if self.root.focus_get() != self.chat_entry else None)
+        self.root.bind("<Key-b>", lambda e: self.reset_bg())
+        self.root.bind("<Key-n>", lambda e: self.toggle_step())
+        self.root.bind("<Key-r>", lambda e: self.reset_turn())
 
     def add_chat(self, sender: str, msg: str):
         self.chat_log.configure(state=tk.NORMAL)
         self.chat_log.insert(tk.END, f"{sender}: {msg}\n\n")
         self.chat_log.see(tk.END)
         self.chat_log.configure(state=tk.DISABLED)
-
-    def send_chat(self):
-        q = self.chat_entry.get().strip()
-        if not q:
-            return
-        self.chat_entry.delete(0, tk.END)
-        self.add_chat("Bạn", q)
-        ans = ask_chatbot(q)
-        self.add_chat("Bot", ans)
-        speak_async(ans)
 
     def start_auto_mic(self):
         """Tu dong nghe qua micro may tinh lien tuc (tam dung khi loa dang doc)."""
@@ -316,7 +299,7 @@ class SmartWasteApp:
             chunk_samples = int(sr * 0.4)
             speech_buf = []
             silence_chunks = 0
-            vad_threshold = 0.015
+            vad_threshold = 0.008
             model = get_stt_model()
 
             while not _stop_listening:

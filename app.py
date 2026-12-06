@@ -18,7 +18,9 @@ import winsound
 import cv2
 import numpy as np
 from PIL import Image, ImageTk
+import sounddevice as sd
 from ultralytics import YOLO
+import whisper
 
 from chatbot_rac import ask_chatbot
 
@@ -92,6 +94,15 @@ STABLE_REQUIRED = 6
 MOTION_THRESHOLD = 32.0
 
 _audio_lock = threading.Lock()
+_stt_model = None
+_is_listening = False
+
+
+def get_stt_model():
+    global _stt_model
+    if _stt_model is None:
+        _stt_model = whisper.load_model("base")
+    return _stt_model
 
 
 def to_ascii(s: str) -> str:
@@ -268,14 +279,17 @@ class SmartWasteApp:
         input_row = ttk.Frame(chat_box)
         input_row.pack(fill=tk.X)
         self.chat_entry = ttk.Entry(input_row)
-        self.chat_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 6))
+        self.chat_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 4))
         self.chat_entry.bind("<Return>", lambda e: self.send_chat())
+        self.mic_btn = ttk.Button(input_row, text="Nói (Mic)", command=self.listen_mic)
+        self.mic_btn.pack(side=tk.RIGHT, padx=(4, 0))
         ttk.Button(input_row, text="Gửi", command=self.send_chat).pack(side=tk.RIGHT)
 
         # Phim tat
         self.root.bind("<Key-b>", lambda e: self.reset_bg() if self.root.focus_get() != self.chat_entry else None)
         self.root.bind("<Key-n>", lambda e: self.toggle_step() if self.root.focus_get() != self.chat_entry else None)
         self.root.bind("<Key-r>", lambda e: self.reset_turn() if self.root.focus_get() != self.chat_entry else None)
+        self.root.bind("<Key-m>", lambda e: self.listen_mic() if self.root.focus_get() != self.chat_entry else None)
 
     def add_chat(self, sender: str, msg: str):
         self.chat_log.configure(state=tk.NORMAL)
@@ -292,6 +306,40 @@ class SmartWasteApp:
         ans = ask_chatbot(q)
         self.add_chat("Bot", ans)
         speak_async(ans)
+
+    def listen_mic(self):
+        global _is_listening
+        if _is_listening:
+            return
+        _is_listening = True
+        self.mic_btn.config(text="Đang nghe...", state=tk.DISABLED)
+
+        def _worker():
+            global _is_listening
+            try:
+                sr = 16000
+                dur = 4.0
+                rec = sd.rec(int(dur * sr), samplerate=sr, channels=1, dtype="float32")
+                sd.wait()
+                audio_1d = rec.flatten()
+                model = get_stt_model()
+                res = model.transcribe(audio_1d, language="vi", fp16=False)
+                text = res.get("text", "").strip()
+                if text:
+                    ans = ask_chatbot(text)
+                    self.root.after(0, lambda: self.add_chat("Bạn (Mic)", text))
+                    self.root.after(0, lambda: self.add_chat("Bot", ans))
+                    speak_async(ans)
+                else:
+                    self.root.after(0, lambda: self.add_chat("Bot", "Mình chưa nghe rõ, bạn bấm 'Nói (Mic)' và nói lại nhé!"))
+            except Exception as exc:
+                err_msg = f"Lỗi micro: {exc}"
+                self.root.after(0, lambda: self.add_chat("Bot", err_msg))
+            finally:
+                _is_listening = False
+                self.root.after(0, lambda: self.mic_btn.config(text="Nói (Mic)", state=tk.NORMAL))
+
+        threading.Thread(target=_worker, daemon=True).start()
 
     def reset_bg(self):
         self.bg_gray = None

@@ -70,7 +70,9 @@ WASTE_INFO = {
 FACE_CENTROIDS = {}
 for cls_key in STUDENTS:
     feats = []
-    for p in sorted(glob.glob(f"data/face_dataset/train/{cls_key}/*.jpg"))[:20]:
+    all_imgs = sorted(glob.glob(f"data/face_dataset/train/{cls_key}/*.jpg"))
+    sample_imgs = all_imgs[:: max(1, len(all_imgs) // 30)][:30]
+    for p in sample_imgs:
         img = cv2.imread(p)
         if img is None:
             continue
@@ -496,3 +498,4 @@ if __name__ == "__main__":
     root = tk.Tk()
     app = SmartWasteApp(root)
     root.mainloop()
+

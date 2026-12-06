@@ -49,7 +49,6 @@ COCO_TO_WASTE = {
     "bottle": "tai_che",
     "cup": "tai_che",
     "wine glass": "tai_che",
-    "book": "tai_che",
     "banana": "huu_co",
     "apple": "huu_co",
     "orange": "huu_co",
@@ -90,12 +89,13 @@ for cls_key in STUDENTS:
         FACE_CENTROIDS[cls_key] = np.mean(feats, axis=0)
 
 SFACE_THRESHOLD = 0.50
-STABLE_REQUIRED = 6
-MOTION_THRESHOLD = 32.0
+STABLE_REQUIRED = 8
+MOTION_THRESHOLD = 38.0
 
 _audio_lock = threading.Lock()
 _stt_model = None
-_is_listening = False
+_is_speaking = False
+_stop_listening = False
 
 
 def get_stt_model():
@@ -125,36 +125,42 @@ def _play_mp3_windows(path: str) -> bool:
 
 def speak_async(text: str):
     def _worker():
+        global _is_speaking
         with _audio_lock:
-            key = hashlib.md5(text.encode("utf-8")).hexdigest()[:12]
-            mp3_path = os.path.join(AUDIO_CACHE_DIR, f"{key}.mp3")
-            if os.path.exists(mp3_path) and os.path.getsize(mp3_path) < 1000:
-                os.remove(mp3_path)
-            if not os.path.exists(mp3_path):
+            _is_speaking = True
+            try:
+                key = hashlib.md5(text.encode("utf-8")).hexdigest()[:12]
+                mp3_path = os.path.join(AUDIO_CACHE_DIR, f"{key}.mp3")
+                if os.path.exists(mp3_path) and os.path.getsize(mp3_path) < 1000:
+                    os.remove(mp3_path)
+                if not os.path.exists(mp3_path):
+                    try:
+                        q = urllib.parse.quote(text)
+                        url = f"https://translate.google.com/translate_tts?ie=UTF-8&tl=vi&client=tw-ob&q={q}"
+                        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+                        data = urllib.request.urlopen(req, timeout=5).read()
+                        if len(data) > 1000:
+                            with open(mp3_path, "wb") as f:
+                                f.write(data)
+                    except Exception:
+                        pass
+                if os.path.exists(mp3_path) and os.path.getsize(mp3_path) >= 1000:
+                    if _play_mp3_windows(mp3_path):
+                        return
                 try:
-                    q = urllib.parse.quote(text)
-                    url = f"https://translate.google.com/translate_tts?ie=UTF-8&tl=vi&client=tw-ob&q={q}"
-                    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-                    data = urllib.request.urlopen(req, timeout=5).read()
-                    if len(data) > 1000:
-                        with open(mp3_path, "wb") as f:
-                            f.write(data)
+                    msg = to_ascii(text).replace("'", "")
+                    subprocess.run(
+                        ["powershell", "-NoProfile", "-Command",
+                         f"Add-Type -AssemblyName System.Speech; (New-Object System.Speech.Synthesis.SpeechSynthesizer).Speak('{msg}')"],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=6
+                    )
+                    return
                 except Exception:
                     pass
-            if os.path.exists(mp3_path) and os.path.getsize(mp3_path) >= 1000:
-                if _play_mp3_windows(mp3_path):
-                    return
-            try:
-                msg = to_ascii(text).replace("'", "")
-                subprocess.run(
-                    ["powershell", "-NoProfile", "-Command",
-                     f"Add-Type -AssemblyName System.Speech; (New-Object System.Speech.Synthesis.SpeechSynthesizer).Speak('{msg}')"],
-                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=6
-                )
-                return
-            except Exception:
-                pass
-            winsound.Beep(1000, 250)
+                winsound.Beep(1000, 250)
+            finally:
+                time.sleep(0.35)
+                _is_speaking = False
 
     threading.Thread(target=_worker, daemon=True).start()
 
@@ -214,8 +220,9 @@ class SmartWasteApp:
             self.root.destroy()
             return
 
-        self.add_chat("Bot", "Hệ thống sẵn sàng! Mời bạn đứng trước camera để nhận diện.")
+        self.add_chat("Bot", "Hệ thống sẵn sàng! Mời bạn đứng trước camera hoặc nói trực tiếp để hỏi.")
         speak_async("Mời bạn đưa khuôn mặt vào camera!")
+        self.start_auto_mic()
         self.update_frame()
 
     def _build_ui(self):
@@ -276,20 +283,20 @@ class SmartWasteApp:
         self.chat_log = scrolledtext.ScrolledText(chat_box, wrap=tk.WORD, state=tk.DISABLED, font=("Segoe UI", 9))
         self.chat_log.pack(fill=tk.BOTH, expand=True, pady=(0, 6))
 
+        self.mic_status = ttk.Label(chat_box, text="Mic: Đang tự động nghe...", foreground="#1b8a3b")
+        self.mic_status.pack(anchor="w", pady=(0, 4))
+
         input_row = ttk.Frame(chat_box)
         input_row.pack(fill=tk.X)
         self.chat_entry = ttk.Entry(input_row)
-        self.chat_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 4))
+        self.chat_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 6))
         self.chat_entry.bind("<Return>", lambda e: self.send_chat())
-        self.mic_btn = ttk.Button(input_row, text="Nói (Mic)", command=self.listen_mic)
-        self.mic_btn.pack(side=tk.RIGHT, padx=(4, 0))
         ttk.Button(input_row, text="Gửi", command=self.send_chat).pack(side=tk.RIGHT)
 
         # Phim tat
         self.root.bind("<Key-b>", lambda e: self.reset_bg() if self.root.focus_get() != self.chat_entry else None)
         self.root.bind("<Key-n>", lambda e: self.toggle_step() if self.root.focus_get() != self.chat_entry else None)
         self.root.bind("<Key-r>", lambda e: self.reset_turn() if self.root.focus_get() != self.chat_entry else None)
-        self.root.bind("<Key-m>", lambda e: self.listen_mic() if self.root.focus_get() != self.chat_entry else None)
 
     def add_chat(self, sender: str, msg: str):
         self.chat_log.configure(state=tk.NORMAL)
@@ -307,37 +314,53 @@ class SmartWasteApp:
         self.add_chat("Bot", ans)
         speak_async(ans)
 
-    def listen_mic(self):
-        global _is_listening
-        if _is_listening:
-            return
-        _is_listening = True
-        self.mic_btn.config(text="Đang nghe...", state=tk.DISABLED)
-
+    def start_auto_mic(self):
+        """Tu dong nghe qua micro may tinh lien tuc (tam dung khi loa dang doc)."""
         def _worker():
-            global _is_listening
-            try:
-                sr = 16000
-                dur = 4.0
-                rec = sd.rec(int(dur * sr), samplerate=sr, channels=1, dtype="float32")
-                sd.wait()
-                audio_1d = rec.flatten()
-                model = get_stt_model()
-                res = model.transcribe(audio_1d, language="vi", fp16=False)
-                text = res.get("text", "").strip()
-                if text:
-                    ans = ask_chatbot(text)
-                    self.root.after(0, lambda: self.add_chat("Bạn (Mic)", text))
-                    self.root.after(0, lambda: self.add_chat("Bot", ans))
-                    speak_async(ans)
-                else:
-                    self.root.after(0, lambda: self.add_chat("Bot", "Mình chưa nghe rõ, bạn bấm 'Nói (Mic)' và nói lại nhé!"))
-            except Exception as exc:
-                err_msg = f"Lỗi micro: {exc}"
-                self.root.after(0, lambda: self.add_chat("Bot", err_msg))
-            finally:
-                _is_listening = False
-                self.root.after(0, lambda: self.mic_btn.config(text="Nói (Mic)", state=tk.NORMAL))
+            sr = 16000
+            chunk_samples = int(sr * 0.4)
+            speech_buf = []
+            silence_chunks = 0
+            vad_threshold = 0.015
+            model = get_stt_model()
+
+            while not _stop_listening:
+                try:
+                    chunk = sd.rec(chunk_samples, samplerate=sr, channels=1, dtype="float32")
+                    sd.wait()
+                    if _is_speaking:
+                        speech_buf.clear()
+                        silence_chunks = 0
+                        continue
+
+                    rms = float(np.sqrt(np.mean(chunk ** 2)))
+                    if rms > vad_threshold:
+                        speech_buf.append(chunk.flatten())
+                        silence_chunks = 0
+                        if len(speech_buf) >= 12:  # Toi da ~5s moi cau
+                            pass
+                    elif speech_buf:
+                        speech_buf.append(chunk.flatten())
+                        silence_chunks += 1
+
+                    # Ket thuc cau khi im lang ~0.8s hoac du 5s
+                    if speech_buf and (silence_chunks >= 2 or len(speech_buf) >= 12):
+                        audio_1d = np.concatenate(speech_buf)
+                        speech_buf.clear()
+                        silence_chunks = 0
+                        self.root.after(0, lambda: self.mic_status.config(text="Mic: Đang nhận diện giọng nói..."))
+                        res = model.transcribe(audio_1d, language="vi", fp16=False)
+                        text = res.get("text", "").strip()
+                        # Loc nhieu am thanh ngan / ao giac cua Whisper
+                        if len(text) >= 4 and not text.lower().startswith(("cảm ơn", "hẹn gặp lại", "subtitles")):
+                            ans = ask_chatbot(text)
+                            self.root.after(0, lambda t=text: self.add_chat("Bạn (Mic)", t))
+                            self.root.after(0, lambda a=ans: self.add_chat("Bot", a))
+                            speak_async(ans)
+                        self.root.after(0, lambda: self.mic_status.config(text="Mic: Đang tự động nghe..."))
+                except Exception:
+                    speech_buf.clear()
+                    time.sleep(0.5)
 
         threading.Thread(target=_worker, daemon=True).start()
 
@@ -482,7 +505,7 @@ class SmartWasteApp:
                 detected_cls = None
                 det_box = None
                 if not has_person:
-                    det_res = det_model(roi, conf=0.35, verbose=False)[0]
+                    det_res = det_model(roi, conf=0.55, verbose=False)[0]
                     best_area = 0
                     for box in det_res.boxes:
                         cname = det_res.names[int(box.cls[0])]
@@ -498,7 +521,7 @@ class SmartWasteApp:
                     if detected_cls is None and self.bg_gray is not None:
                         if float(np.mean(cv2.absdiff(self.bg_gray, roi_gray))) > MOTION_THRESHOLD:
                             res = waste_model(roi, verbose=False)[0]
-                            if res.probs.top1conf.item() >= 0.75:
+                            if res.probs.top1conf.item() >= 0.88:
                                 detected_cls = res.names[res.probs.top1]
 
                 col = (0, 0, 255) if has_person else ((0, 255, 255) if detected_cls else (200, 200, 200))

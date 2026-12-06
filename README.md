@@ -22,7 +22,7 @@ python app.py
 ```
 
 - **Bước 1 (Học sinh)**: Camera nhận diện khuôn mặt → chào bằng **Tên + Lớp** (theo danh sách trong `students.json`), hoặc **"Xin chào bạn!"** nếu là người lạ.
-- **Bước 2 (Phân loại rác)**: Hỏi trực tiếp **Chatbot** bằng cách gõ hoặc bấm **"Nói (Mic)"** (phím `M`) để nói qua micro máy tính (ví dụ: *"Giấy thuộc loại rác gì?"*), hoặc đưa rác vào khung camera để AI nhận diện.
+- **Bước 2 (Phân loại rác)**: Hỏi trực tiếp **Chatbot** bằng cách **nói trực tiếp vào micro** (hệ thống tự động nghe liên tục không cần bấm nút) hoặc gõ câu hỏi (ví dụ: *"Giấy thuộc loại rác gì?"*), hoặc đưa rác vào khung camera để AI nhận diện.
 - **Bước 3 (Thùng rác & Chấm điểm)**: Nhấn nút **"Cảm biến thùng rác: Đã bỏ rác (+1 điểm)"** → loa phát **"Cảm ơn bạn đã bỏ rác!"** và lưu vào `logs/lich_su_bo_rac.csv` để xem bảng **Tổng hợp điểm cuối tuần**.
 
 ## Chạy thử nhanh chỉ webcam (không giao diện)

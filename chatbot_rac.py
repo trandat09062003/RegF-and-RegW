@@ -54,3 +54,4 @@ def ask_chatbot(question: str) -> str:
         "Mình chưa rõ vật này thuộc nhóm nào. Bạn có thể đặt trực tiếp vật đó vào "
         "khung camera bên trái để AI nhận diện giúp bạn, hoặc hỏi cụ thể hơn (ví dụ: giấy, chai nhựa, lá cây, khẩu trang)!"
     )
+

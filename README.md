@@ -4,10 +4,10 @@ Nhận diện khuôn mặt học sinh và phân loại rác thải (3 nhóm: h�
 
 ## Cấu trúc thư mục
 
-- `model/`: Trọng số đã huấn luyện (`khuon_mat/best.pt`, `rac/best.pt`).
-- `data/`: Dữ liệu ảnh/video tách frame phục vụ huấn luyện và kiểm thử.
+- `model/`: Trọng số đã huấn luyện (`khuon_mat/best.pt`, `khuon_mat/sface.onnx`, `rac/best.pt`, `rac/yolo11n.pt`).
+- `data/`: Dữ liệu ảnh tách frame (`face_dataset/`, `waste_dataset/`) và file `.zip` để train trên JupyterLab.
 - `test_result/`: Kết quả chạy thử trên video thực tế (`summary.txt` và ảnh mẫu).
-- `train_face_recognition.ipynb` / `train_waste_classification.ipynb`: Notebook huấn luyện.
+- `app.py`, `chatbot_rac.py`, `students.json`: Ứng dụng chính (Camera + Chatbot + Chấm điểm Liên đội).
 
 ## Cài đặt
 

@@ -47,17 +47,9 @@ sface = cv2.FaceRecognizerSF.create("model/khuon_mat/sface.onnx", "")
 # Map COCO -> nhom rac
 COCO_TO_WASTE = {
     "bottle": "tai_che",
-    "cup": "tai_che",
-    "wine glass": "tai_che",
     "banana": "huu_co",
     "apple": "huu_co",
     "orange": "huu_co",
-    "broccoli": "huu_co",
-    "carrot": "huu_co",
-    "sandwich": "huu_co",
-    "pizza": "huu_co",
-    "donut": "huu_co",
-    "cake": "huu_co",
 }
 IGNORE_COCO = {"person", "chair", "tv", "bed", "couch", "dining table", "laptop"}
 
@@ -93,6 +85,9 @@ STABLE_REQUIRED = 8
 MOTION_THRESHOLD = 38.0
 
 _audio_lock = threading.Lock()
+_stt_model = None
+_is_speaking = False
+_stop_listening = False
 _stt_model = None
 _is_speaking = False
 _stop_listening = False
@@ -364,6 +359,56 @@ class SmartWasteApp:
 
         threading.Thread(target=_worker, daemon=True).start()
 
+    def start_auto_mic(self):
+        """Tu dong nghe qua micro may tinh lien tuc (tam dung khi loa dang doc)."""
+        def _worker():
+            sr = 16000
+            chunk_samples = int(sr * 0.4)
+            speech_buf = []
+            silence_chunks = 0
+            vad_threshold = 0.015
+            model = get_stt_model()
+
+            while not _stop_listening:
+                try:
+                    chunk = sd.rec(chunk_samples, samplerate=sr, channels=1, dtype="float32")
+                    sd.wait()
+                    if _is_speaking:
+                        speech_buf.clear()
+                        silence_chunks = 0
+                        continue
+
+                    rms = float(np.sqrt(np.mean(chunk ** 2)))
+                    if rms > vad_threshold:
+                        speech_buf.append(chunk.flatten())
+                        silence_chunks = 0
+                        if len(speech_buf) >= 12:  # Toi da ~5s moi cau
+                            pass
+                    elif speech_buf:
+                        speech_buf.append(chunk.flatten())
+                        silence_chunks += 1
+
+                    # Ket thuc cau khi im lang ~0.8s hoac du 5s
+                    if speech_buf and (silence_chunks >= 2 or len(speech_buf) >= 12):
+                        audio_1d = np.concatenate(speech_buf)
+                        speech_buf.clear()
+                        silence_chunks = 0
+                        self.root.after(0, lambda: self.mic_status.config(text="Mic: Đang nhận diện giọng nói..."))
+                        res = model.transcribe(audio_1d, language="vi", fp16=False)
+                        text = res.get("text", "").strip()
+                        # Loc nhieu am thanh ngan / ao giac cua Whisper
+                        if len(text) >= 4 and not text.lower().startswith(("cảm ơn", "hẹn gặp lại", "subtitles")):
+                            ans = ask_chatbot(text)
+                            self.root.after(0, lambda t=text: self.add_chat("Bạn (Mic)", t))
+                            self.root.after(0, lambda a=ans: self.add_chat("Bot", a))
+                            speak_async(ans)
+                        self.root.after(0, lambda: self.mic_status.config(text="Mic: Đang tự động nghe..."))
+                except Exception:
+                    speech_buf.clear()
+                    time.sleep(0.5)
+
+        threading.Thread(target=_worker, daemon=True).start()
+
     def reset_bg(self):
         self.bg_gray = None
         self.stable_count = 0
@@ -503,9 +548,8 @@ class SmartWasteApp:
                     self.bg_gray = roi_gray.copy()
 
                 detected_cls = None
-                det_box = None
                 if not has_person:
-                    det_res = det_model(roi, conf=0.55, verbose=False)[0]
+                    det_res = det_model(roi, conf=0.72, verbose=False)[0]
                     best_area = 0
                     for box in det_res.boxes:
                         cname = det_res.names[int(box.cls[0])]
@@ -516,21 +560,26 @@ class SmartWasteApp:
                         if cname in COCO_TO_WASTE and area > best_area:
                             best_area = area
                             detected_cls = COCO_TO_WASTE[cname]
-                            det_box = (bx1, by1, bx2, by2, cname)
 
                     if detected_cls is None and self.bg_gray is not None:
-                        if float(np.mean(cv2.absdiff(self.bg_gray, roi_gray))) > MOTION_THRESHOLD:
-                            res = waste_model(roi, verbose=False)[0]
-                            if res.probs.top1conf.item() >= 0.88:
+                        diff_img = cv2.absdiff(self.bg_gray, roi_gray)
+                        if float(np.mean(diff_img)) > MOTION_THRESHOLD:
+                            _, mask = cv2.threshold(diff_img, 25, 255, cv2.THRESH_BINARY)
+                            cnts, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+                            obj_crop = roi
+                            if cnts:
+                                c = max(cnts, key=cv2.contourArea)
+                                if cv2.contourArea(c) > 2500:
+                                    ox, oy, ow, oh = cv2.boundingRect(c)
+                                    pad = 15
+                                    obj_crop = roi[max(0, oy - pad):min(roi.shape[0], oy + oh + pad),
+                                                   max(0, ox - pad):min(roi.shape[1], ox + ow + pad)]
+                            res = waste_model(obj_crop, verbose=False)[0]
+                            if res.probs.top1conf.item() >= 0.80:
                                 detected_cls = res.names[res.probs.top1]
 
                 col = (0, 0, 255) if has_person else ((0, 255, 255) if detected_cls else (200, 200, 200))
                 cv2.rectangle(frame, (x1, y1), (x2, y2), col, 3)
-                if det_box:
-                    bx1, by1, bx2, by2, cname = det_box
-                    cv2.rectangle(frame, (x1 + bx1, y1 + by1), (x1 + bx2, y1 + by2), (0, 255, 0), 2)
-                    cv2.putText(frame, cname, (x1 + bx1, max(20, y1 + by1 - 6)),
-                                cv2.FONT_HERSHEY_SIMPLEX, 0.65, (0, 255, 0), 2)
 
                 if detected_cls:
                     if detected_cls == self.last_candidate:

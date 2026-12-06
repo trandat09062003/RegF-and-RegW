@@ -5,6 +5,7 @@ audio_cache/
 logs/
 runs/
 __pycache__/
+*.cache
 .ipynb_checkpoints/
 *.pt
 !model/khuon_mat/best.pt

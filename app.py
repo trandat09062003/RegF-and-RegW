@@ -18,9 +18,7 @@ import winsound
 import cv2
 import numpy as np
 from PIL import Image, ImageTk
-import sounddevice as sd
 from ultralytics import YOLO
-import whisper
 
 from chatbot_rac import ask_chatbot
 
@@ -59,7 +57,16 @@ WASTE_INFO = {
     "rac_con_lai": ("RAC CON LAI", "Rác còn lại", "Đây là rác còn lại, mời bạn bỏ vào thùng rác khác!"),
 }
 
-# --- Tinh SFace centroid cho tung hoc sinh ---
+QUICK_QUESTIONS = [
+    ("Giấy / Bìa", "Giấy thuộc loại rác gì?"),
+    ("Chai / Ly nhựa", "Chai nhựa thuộc loại rác gì?"),
+    ("Lon kim loại", "Lon nước ngọt thuộc loại rác gì?"),
+    ("Thức ăn / Lá cây", "Thức ăn thừa và lá cây thuộc loại rác gì?"),
+    ("Ni-lông / Khẩu trang", "Túi ni lông và khẩu trang thuộc loại rác gì?"),
+    ("Bỏ sai thùng?", "Nếu bỏ rác sai thùng thì sao?"),
+]
+
+# --- Tinh SFace centroid da nen cho tung hoc sinh ---
 FACE_CENTROIDS = {}
 for cls_key in STUDENTS:
     feats = []
@@ -85,19 +92,6 @@ STABLE_REQUIRED = 8
 MOTION_THRESHOLD = 38.0
 
 _audio_lock = threading.Lock()
-_stt_model = None
-_is_speaking = False
-_stop_listening = False
-_stt_model = None
-_is_speaking = False
-_stop_listening = False
-
-
-def get_stt_model():
-    global _stt_model
-    if _stt_model is None:
-        _stt_model = whisper.load_model("base")
-    return _stt_model
 
 
 def to_ascii(s: str) -> str:
@@ -120,42 +114,36 @@ def _play_mp3_windows(path: str) -> bool:
 
 def speak_async(text: str):
     def _worker():
-        global _is_speaking
         with _audio_lock:
-            _is_speaking = True
-            try:
-                key = hashlib.md5(text.encode("utf-8")).hexdigest()[:12]
-                mp3_path = os.path.join(AUDIO_CACHE_DIR, f"{key}.mp3")
-                if os.path.exists(mp3_path) and os.path.getsize(mp3_path) < 1000:
-                    os.remove(mp3_path)
-                if not os.path.exists(mp3_path):
-                    try:
-                        q = urllib.parse.quote(text)
-                        url = f"https://translate.google.com/translate_tts?ie=UTF-8&tl=vi&client=tw-ob&q={q}"
-                        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-                        data = urllib.request.urlopen(req, timeout=5).read()
-                        if len(data) > 1000:
-                            with open(mp3_path, "wb") as f:
-                                f.write(data)
-                    except Exception:
-                        pass
-                if os.path.exists(mp3_path) and os.path.getsize(mp3_path) >= 1000:
-                    if _play_mp3_windows(mp3_path):
-                        return
+            key = hashlib.md5(text.encode("utf-8")).hexdigest()[:12]
+            mp3_path = os.path.join(AUDIO_CACHE_DIR, f"{key}.mp3")
+            if os.path.exists(mp3_path) and os.path.getsize(mp3_path) < 1000:
+                os.remove(mp3_path)
+            if not os.path.exists(mp3_path):
                 try:
-                    msg = to_ascii(text).replace("'", "")
-                    subprocess.run(
-                        ["powershell", "-NoProfile", "-Command",
-                         f"Add-Type -AssemblyName System.Speech; (New-Object System.Speech.Synthesis.SpeechSynthesizer).Speak('{msg}')"],
-                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=6
-                    )
-                    return
+                    q = urllib.parse.quote(text)
+                    url = f"https://translate.google.com/translate_tts?ie=UTF-8&tl=vi&client=tw-ob&q={q}"
+                    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+                    data = urllib.request.urlopen(req, timeout=5).read()
+                    if len(data) > 1000:
+                        with open(mp3_path, "wb") as f:
+                            f.write(data)
                 except Exception:
                     pass
-                winsound.Beep(1000, 250)
-            finally:
-                time.sleep(0.35)
-                _is_speaking = False
+            if os.path.exists(mp3_path) and os.path.getsize(mp3_path) >= 1000:
+                if _play_mp3_windows(mp3_path):
+                    return
+            try:
+                msg = to_ascii(text).replace("'", "")
+                subprocess.run(
+                    ["powershell", "-NoProfile", "-Command",
+                     f"Add-Type -AssemblyName System.Speech; (New-Object System.Speech.Synthesis.SpeechSynthesizer).Speak('{msg}')"],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=6
+                )
+                return
+            except Exception:
+                pass
+            winsound.Beep(1000, 250)
 
     threading.Thread(target=_worker, daemon=True).start()
 
@@ -194,16 +182,17 @@ class SmartWasteApp:
     def __init__(self, root: tk.Tk):
         self.root = root
         self.root.title("Ngôi Nhà Phân Loại Rác Thông Minh AI")
-        self.root.geometry("1120x680")
+        self.root.geometry("1180x720")
+        self.root.configure(bg="#0f172a")
 
         # State
-        self.state = "SCAN_FACE"  # SCAN_FACE -> SCAN_WASTE
+        self.state = "SCAN_FACE"
         self.stable_count = 0
         self.last_candidate = None
         self.bg_gray = None
         self.current_student_id = "nguoi_la"
-        self.current_student_name = "Khách"
-        self.current_student_class = "Khác"
+        self.current_student_name = "Đang quét..."
+        self.current_student_class = "---"
         self.current_waste_vi = "Chưa xác định"
         self.locked_banner = ""
         self.locked_until = 0.0
@@ -215,182 +204,202 @@ class SmartWasteApp:
             self.root.destroy()
             return
 
-        self.add_chat("Bot", "Hệ thống sẵn sàng! Mời bạn đứng trước camera hoặc nói trực tiếp để hỏi.")
+        self.add_chat("Bot", "Hệ thống sẵn sàng! Mời bạn đứng trước camera để nhận diện khuôn mặt.")
         speak_async("Mời bạn đưa khuôn mặt vào camera!")
-        self.start_auto_mic()
         self.update_frame()
 
     def _build_ui(self):
-        main_frame = ttk.Frame(self.root, padding=10)
-        main_frame.pack(fill=tk.BOTH, expand=True)
-
-        # Left: Camera
-        left = ttk.Frame(main_frame)
-        left.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-
-        self.cam_label = ttk.Label(left)
-        self.cam_label.pack(fill=tk.BOTH, expand=True)
-
-        btn_cam = ttk.Frame(left, padding=(0, 8, 0, 0))
-        btn_cam.pack(fill=tk.X)
-        ttk.Button(btn_cam, text="Lấy lại nền trống (B)", command=self.reset_bg).pack(side=tk.LEFT, padx=4)
-        ttk.Button(btn_cam, text="Đổi bước Face/Waste (N)", command=self.toggle_step).pack(side=tk.LEFT, padx=4)
-        ttk.Button(btn_cam, text="Reset lượt mới (R)", command=self.reset_turn).pack(side=tk.LEFT, padx=4)
-
-        # Right: Info + Sensor + Chatbot
-        right = ttk.Frame(main_frame, width=400, padding=(12, 0, 0, 0))
-        right.pack(side=tk.RIGHT, fill=tk.Y)
-        right.pack_propagate(False)
-
-        # Card thong tin hoc sinh & rac
-        info_box = ttk.LabelFrame(right, text="Thông tin lượt bỏ rác", padding=10)
-        info_box.pack(fill=tk.X, pady=(0, 8))
-
-        self.lbl_student = ttk.Label(info_box, text="Học sinh: Đang quét...", font=("Segoe UI", 10, "bold"))
-        self.lbl_student.pack(anchor="w")
-        self.lbl_class = ttk.Label(info_box, text="Lớp: ---")
-        self.lbl_class.pack(anchor="w", pady=(2, 4))
-        self.lbl_waste = ttk.Label(info_box, text="Loại rác: Chưa quét", font=("Segoe UI", 10, "bold"), foreground="green")
-        self.lbl_waste.pack(anchor="w")
-
-        # Nut cam bien thung rac + Tong hop diem
-        sensor_btn = tk.Button(
-            right,
-            text="CẢM BIẾN THÙNG RÁC: ĐÃ BỎ RÁC (+1 ĐIỂM)",
-            bg="#1b8a3b",
+        # Header
+        header = tk.Frame(self.root, bg="#1e293b", height=52)
+        header.pack(fill=tk.X)
+        header.pack_propagate(False)
+        tk.Label(
+            header,
+            text="NGÔI NHÀ PHÂN LOẠI RÁC THÔNG MINH AI",
+            bg="#1e293b",
+            fg="#f8fafc",
+            font=("Segoe UI", 14, "bold"),
+        ).pack(side=tk.LEFT, padx=16)
+        self.lbl_step_badge = tk.Label(
+            header,
+            text="BƯỚC 1: QUÉT KHUÔN MẶT",
+            bg="#0284c7",
             fg="white",
             font=("Segoe UI", 10, "bold"),
-            pady=8,
-            command=self.trigger_bin_sensor,
+            padx=12,
+            pady=4,
         )
-        sensor_btn.pack(fill=tk.X, pady=(0, 6))
+        self.lbl_step_badge.pack(side=tk.RIGHT, padx=16)
 
-        ttk.Button(
+        main_frame = tk.Frame(self.root, bg="#0f172a", padx=12, pady=12)
+        main_frame.pack(fill=tk.BOTH, expand=True)
+
+        # Left: Camera + Bin Indicators
+        left = tk.Frame(main_frame, bg="#0f172a")
+        left.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+
+        cam_card = tk.Frame(left, bg="#1e293b", bd=1, relief=tk.SOLID, padx=6, pady=6)
+        cam_card.pack(fill=tk.BOTH, expand=True)
+        self.cam_label = tk.Label(cam_card, bg="#0b1220")
+        self.cam_label.pack(fill=tk.BOTH, expand=True)
+
+        # 3 Bin Indicator Cards
+        bins_frame = tk.Frame(left, bg="#0f172a", pady=8)
+        bins_frame.pack(fill=tk.X)
+        self.bin_cards = {}
+        bin_defs = [
+            ("huu_co", "THÙNG 1: RÁC HỮU CƠ", "#16a34a"),
+            ("tai_che", "THÙNG 2: RÁC TÁI CHẾ", "#2563eb"),
+            ("rac_con_lai", "THÙNG 3: RÁC CÒN LẠI", "#ea580c"),
+        ]
+        for key, title, col in bin_defs:
+            lbl = tk.Label(
+                bins_frame,
+                text=title,
+                bg="#1e293b",
+                fg="#94a3b8",
+                font=("Segoe UI", 10, "bold"),
+                pady=10,
+                bd=2,
+                relief=tk.GROOVE,
+            )
+            lbl.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=4)
+            self.bin_cards[key] = (lbl, col, title)
+
+        # Camera control buttons
+        btn_cam = tk.Frame(left, bg="#0f172a")
+        btn_cam.pack(fill=tk.X)
+        for txt, cmd in [
+            ("Lấy lại nền trống (B)", self.reset_bg),
+            ("Đổi bước Face / Waste (N)", self.toggle_step),
+            ("Reset lượt mới (R)", self.reset_turn),
+        ]:
+            tk.Button(
+                btn_cam,
+                text=txt,
+                command=cmd,
+                bg="#334155",
+                fg="#f8fafc",
+                activebackground="#475569",
+                activeforeground="white",
+                relief=tk.FLAT,
+                font=("Segoe UI", 9),
+                padx=10,
+                pady=6,
+                cursor="hand2",
+            ).pack(side=tk.LEFT, padx=4)
+
+        # Right: Info + Sensor + Quick Chatbot
+        right = tk.Frame(main_frame, width=420, bg="#0f172a")
+        right.pack(side=tk.RIGHT, fill=tk.Y, padx=(12, 0))
+        right.pack_propagate(False)
+
+        # Info card
+        info_box = tk.Frame(right, bg="#1e293b", padx=12, pady=10, bd=1, relief=tk.SOLID)
+        info_box.pack(fill=tk.X, pady=(0, 8))
+        tk.Label(info_box, text="THÔNG TIN LƯỢT BỎ RÁC", bg="#1e293b", fg="#94a3b8", font=("Segoe UI", 9, "bold")).pack(anchor="w")
+        self.lbl_student = tk.Label(info_box, text="Học sinh: Đang quét...", bg="#1e293b", fg="#f8fafc", font=("Segoe UI", 11, "bold"))
+        self.lbl_student.pack(anchor="w", pady=(4, 0))
+        self.lbl_class = tk.Label(info_box, text="Lớp: ---", bg="#1e293b", fg="#cbd5e1", font=("Segoe UI", 10))
+        self.lbl_class.pack(anchor="w", pady=(2, 4))
+        self.lbl_waste = tk.Label(info_box, text="Loại rác: Chưa quét", bg="#1e293b", fg="#4ade80", font=("Segoe UI", 11, "bold"))
+        self.lbl_waste.pack(anchor="w")
+
+        # Sensor + Summary buttons
+        tk.Button(
+            right,
+            text="CẢM BIẾN THÙNG RÁC: ĐÃ BỎ RÁC (+1 ĐIỂM)",
+            bg="#16a34a",
+            fg="white",
+            activebackground="#15803d",
+            activeforeground="white",
+            relief=tk.FLAT,
+            font=("Segoe UI", 10, "bold"),
+            pady=10,
+            cursor="hand2",
+            command=self.trigger_bin_sensor,
+        ).pack(fill=tk.X, pady=(0, 6))
+
+        tk.Button(
             right,
             text="Tổng hợp điểm cuối tuần (Liên đội)",
+            bg="#334155",
+            fg="#f8fafc",
+            activebackground="#475569",
+            activeforeground="white",
+            relief=tk.FLAT,
+            font=("Segoe UI", 9, "bold"),
+            pady=7,
+            cursor="hand2",
             command=self.show_weekly_summary,
         ).pack(fill=tk.X, pady=(0, 10))
 
-        # Chatbot
-        chat_box = ttk.LabelFrame(right, text="Chatbot hỏi đáp phân loại rác", padding=8)
-        chat_box.pack(fill=tk.BOTH, expand=True)
+        # Chatbot card
+        chat_card = tk.Frame(right, bg="#1e293b", padx=10, pady=10, bd=1, relief=tk.SOLID)
+        chat_card.pack(fill=tk.BOTH, expand=True)
+        tk.Label(chat_card, text="TRỢ LÝ HỎI ĐÁP PHÂN LOẠI RÁC", bg="#1e293b", fg="#38bdf8", font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(0, 6))
 
-        self.chat_log = scrolledtext.ScrolledText(chat_box, wrap=tk.WORD, state=tk.DISABLED, font=("Segoe UI", 9))
-        self.chat_log.pack(fill=tk.BOTH, expand=True, pady=(0, 6))
+        self.chat_log = scrolledtext.ScrolledText(
+            chat_card,
+            wrap=tk.WORD,
+            state=tk.DISABLED,
+            bg="#0b1220",
+            fg="#e2e8f0",
+            font=("Segoe UI", 9),
+            relief=tk.FLAT,
+            height=10,
+        )
+        self.chat_log.tag_configure("bot", foreground="#4ade80", font=("Segoe UI", 9, "bold"))
+        self.chat_log.tag_configure("user", foreground="#38bdf8", font=("Segoe UI", 9, "bold"))
+        self.chat_log.pack(fill=tk.BOTH, expand=True, pady=(0, 8))
 
-        self.mic_status = ttk.Label(chat_box, text="Mic: Đang tự động nghe...", foreground="#1b8a3b")
-        self.mic_status.pack(anchor="w", pady=(0, 2))
+        # Quick-Ask Touch Buttons
+        tk.Label(chat_card, text="Chạm để hỏi nhanh:", bg="#1e293b", fg="#94a3b8", font=("Segoe UI", 8, "bold")).pack(anchor="w", pady=(0, 4))
+        quick_frame = tk.Frame(chat_card, bg="#1e293b")
+        quick_frame.pack(fill=tk.X)
+        for idx, (label, q_text) in enumerate(QUICK_QUESTIONS):
+            r, c = divmod(idx, 2)
+            tk.Button(
+                quick_frame,
+                text=label,
+                command=lambda q=q_text: self.ask_quick(q),
+                bg="#0f172a",
+                fg="#e2e8f0",
+                activebackground="#2563eb",
+                activeforeground="white",
+                relief=tk.GROOVE,
+                font=("Segoe UI", 9),
+                pady=5,
+                cursor="hand2",
+            ).grid(row=r, column=c, sticky="ew", padx=3, pady=3)
+        quick_frame.columnconfigure(0, weight=1)
+        quick_frame.columnconfigure(1, weight=1)
 
-        # Phim tat
+        # Keyboard shortcuts
         self.root.bind("<Key-b>", lambda e: self.reset_bg())
         self.root.bind("<Key-n>", lambda e: self.toggle_step())
         self.root.bind("<Key-r>", lambda e: self.reset_turn())
 
+    def highlight_bin(self, active_key: str | None):
+        for key, (lbl, col, title) in self.bin_cards.items():
+            if key == active_key:
+                lbl.config(bg=col, fg="white")
+            else:
+                lbl.config(bg="#1e293b", fg="#94a3b8")
+
     def add_chat(self, sender: str, msg: str):
         self.chat_log.configure(state=tk.NORMAL)
-        self.chat_log.insert(tk.END, f"{sender}: {msg}\n\n")
+        tag = "bot" if sender == "Bot" else "user"
+        self.chat_log.insert(tk.END, f"{sender}: ", tag)
+        self.chat_log.insert(tk.END, f"{msg}\n\n")
         self.chat_log.see(tk.END)
         self.chat_log.configure(state=tk.DISABLED)
 
-    def start_auto_mic(self):
-        """Tu dong nghe qua micro may tinh lien tuc (tam dung khi loa dang doc)."""
-        def _worker():
-            sr = 16000
-            chunk_samples = int(sr * 0.4)
-            speech_buf = []
-            silence_chunks = 0
-            vad_threshold = 0.008
-            model = get_stt_model()
-
-            while not _stop_listening:
-                try:
-                    chunk = sd.rec(chunk_samples, samplerate=sr, channels=1, dtype="float32")
-                    sd.wait()
-                    if _is_speaking:
-                        speech_buf.clear()
-                        silence_chunks = 0
-                        continue
-
-                    rms = float(np.sqrt(np.mean(chunk ** 2)))
-                    if rms > vad_threshold:
-                        speech_buf.append(chunk.flatten())
-                        silence_chunks = 0
-                        if len(speech_buf) >= 12:  # Toi da ~5s moi cau
-                            pass
-                    elif speech_buf:
-                        speech_buf.append(chunk.flatten())
-                        silence_chunks += 1
-
-                    # Ket thuc cau khi im lang ~0.8s hoac du 5s
-                    if speech_buf and (silence_chunks >= 2 or len(speech_buf) >= 12):
-                        audio_1d = np.concatenate(speech_buf)
-                        speech_buf.clear()
-                        silence_chunks = 0
-                        self.root.after(0, lambda: self.mic_status.config(text="Mic: Đang nhận diện giọng nói..."))
-                        res = model.transcribe(audio_1d, language="vi", fp16=False)
-                        text = res.get("text", "").strip()
-                        # Loc nhieu am thanh ngan / ao giac cua Whisper
-                        if len(text) >= 4 and not text.lower().startswith(("cảm ơn", "hẹn gặp lại", "subtitles")):
-                            ans = ask_chatbot(text)
-                            self.root.after(0, lambda t=text: self.add_chat("Bạn (Mic)", t))
-                            self.root.after(0, lambda a=ans: self.add_chat("Bot", a))
-                            speak_async(ans)
-                        self.root.after(0, lambda: self.mic_status.config(text="Mic: Đang tự động nghe..."))
-                except Exception:
-                    speech_buf.clear()
-                    time.sleep(0.5)
-
-        threading.Thread(target=_worker, daemon=True).start()
-
-    def start_auto_mic(self):
-        """Tu dong nghe qua micro may tinh lien tuc (tam dung khi loa dang doc)."""
-        def _worker():
-            sr = 16000
-            chunk_samples = int(sr * 0.4)
-            speech_buf = []
-            silence_chunks = 0
-            vad_threshold = 0.015
-            model = get_stt_model()
-
-            while not _stop_listening:
-                try:
-                    chunk = sd.rec(chunk_samples, samplerate=sr, channels=1, dtype="float32")
-                    sd.wait()
-                    if _is_speaking:
-                        speech_buf.clear()
-                        silence_chunks = 0
-                        continue
-
-                    rms = float(np.sqrt(np.mean(chunk ** 2)))
-                    if rms > vad_threshold:
-                        speech_buf.append(chunk.flatten())
-                        silence_chunks = 0
-                        if len(speech_buf) >= 12:  # Toi da ~5s moi cau
-                            pass
-                    elif speech_buf:
-                        speech_buf.append(chunk.flatten())
-                        silence_chunks += 1
-
-                    # Ket thuc cau khi im lang ~0.8s hoac du 5s
-                    if speech_buf and (silence_chunks >= 2 or len(speech_buf) >= 12):
-                        audio_1d = np.concatenate(speech_buf)
-                        speech_buf.clear()
-                        silence_chunks = 0
-                        self.root.after(0, lambda: self.mic_status.config(text="Mic: Đang nhận diện giọng nói..."))
-                        res = model.transcribe(audio_1d, language="vi", fp16=False)
-                        text = res.get("text", "").strip()
-                        # Loc nhieu am thanh ngan / ao giac cua Whisper
-                        if len(text) >= 4 and not text.lower().startswith(("cảm ơn", "hẹn gặp lại", "subtitles")):
-                            ans = ask_chatbot(text)
-                            self.root.after(0, lambda t=text: self.add_chat("Bạn (Mic)", t))
-                            self.root.after(0, lambda a=ans: self.add_chat("Bot", a))
-                            speak_async(ans)
-                        self.root.after(0, lambda: self.mic_status.config(text="Mic: Đang tự động nghe..."))
-                except Exception:
-                    speech_buf.clear()
-                    time.sleep(0.5)
-
-        threading.Thread(target=_worker, daemon=True).start()
+    def ask_quick(self, question: str):
+        self.add_chat("Học sinh", question)
+        ans = ask_chatbot(question)
+        self.add_chat("Bot", ans)
+        speak_async(ans)
 
     def reset_bg(self):
         self.bg_gray = None
@@ -401,6 +410,10 @@ class SmartWasteApp:
         self.stable_count = 0
         self.last_candidate = None
         self.bg_gray = None
+        if self.state == "SCAN_FACE":
+            self.lbl_step_badge.config(text="BƯỚC 1: QUÉT KHUÔN MẶT", bg="#0284c7")
+        else:
+            self.lbl_step_badge.config(text="BƯỚC 2: QUÉT RÁC THẢI", bg="#16a34a")
 
     def reset_turn(self):
         self.state = "SCAN_FACE"
@@ -408,23 +421,22 @@ class SmartWasteApp:
         self.last_candidate = None
         self.bg_gray = None
         self.current_student_id = "nguoi_la"
-        self.current_student_name = "Khách"
-        self.current_student_class = "Khác"
+        self.current_student_name = "Đang quét..."
+        self.current_student_class = "---"
         self.current_waste_vi = "Chưa xác định"
         self.locked_banner = ""
+        self.lbl_step_badge.config(text="BƯỚC 1: QUÉT KHUÔN MẶT", bg="#0284c7")
         self.lbl_student.config(text="Học sinh: Đang quét...")
         self.lbl_class.config(text="Lớp: ---")
         self.lbl_waste.config(text="Loại rác: Chưa quét")
+        self.highlight_bin(None)
         speak_async("Mời bạn đưa khuôn mặt vào camera!")
 
     def trigger_bin_sensor(self):
-        append_attendance_log(
-            self.current_student_id,
-            self.current_student_name,
-            self.current_student_class,
-            self.current_waste_vi,
-        )
-        msg = f"Cảm ơn bạn đã bỏ rác! Đã lưu +1 điểm cho {self.current_student_name} (Lớp {self.current_student_class})."
+        name = self.current_student_name if self.current_student_name != "Đang quét..." else "Khách"
+        cls = self.current_student_class if self.current_student_class != "---" else "Khác"
+        append_attendance_log(self.current_student_id, name, cls, self.current_waste_vi)
+        msg = f"Cảm ơn bạn đã bỏ rác! Đã lưu +1 điểm cho {name} (Lớp {cls})."
         self.add_chat("Bot", msg)
         speak_async("Cảm ơn bạn đã bỏ rác!")
         self.reset_turn()
@@ -503,10 +515,11 @@ class SmartWasteApp:
 
                         self.lbl_student.config(text=f"Học sinh: {self.current_student_name}")
                         self.lbl_class.config(text=f"Lớp: {self.current_student_class}")
-                        self.add_chat("Bot", greet + " Mời bạn đưa rác vào khung hoặc hỏi mình nhé!")
+                        self.add_chat("Bot", greet + " Mời bạn đưa rác vào khung hoặc chọn câu hỏi nhanh bên dưới!")
                         speak_async(greet)
                         self.locked_until = now + 2.5
                         self.state = "SCAN_WASTE"
+                        self.lbl_step_badge.config(text="BƯỚC 2: QUÉT RÁC THẢI", bg="#16a34a")
                         self.bg_gray = None
                         self.stable_count = 0
                         self.last_candidate = None
@@ -575,6 +588,7 @@ class SmartWasteApp:
                         ascii_lbl, vi_lbl, speech = WASTE_INFO[detected_cls]
                         self.current_waste_vi = vi_lbl
                         self.lbl_waste.config(text=f"Loại rác: {vi_lbl}")
+                        self.highlight_bin(detected_cls)
                         self.locked_banner = f"CHOT RAC: {ascii_lbl}"
                         self.add_chat("Bot", speech + " Bấm nút 'ĐÃ BỎ RÁC' khi bỏ vào thùng nhé!")
                         speak_async(speech)
@@ -601,4 +615,3 @@ if __name__ == "__main__":
     root = tk.Tk()
     app = SmartWasteApp(root)
     root.mainloop()
-

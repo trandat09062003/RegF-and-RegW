@@ -268,7 +268,6 @@ class SmartWasteApp:
         self.sensor_logs = deque(maxlen=30)
         self.sensor_source = ""
         self.sensor_updated_at = ""
-        self.pc_thank_speech_var = tk.BooleanVar(value=True)
 
         self.web_server, self.web_url = start_web_server(
             WEB_PORT,
@@ -457,17 +456,6 @@ class SmartWasteApp:
             cursor="hand2",
             command=lambda: webbrowser.open(self.web_url),
         ).pack(side=tk.LEFT)
-        tk.Checkbutton(
-            web_ctrl,
-            text="Loa PC đọc cảm ơn",
-            variable=self.pc_thank_speech_var,
-            bg="#1e293b",
-            fg="#cbd5e1",
-            selectcolor="#0f172a",
-            activebackground="#1e293b",
-            activeforeground="#f8fafc",
-            font=("Segoe UI", 9),
-        ).pack(side=tk.RIGHT)
 
         # Chatbot card
         chat_card = tk.Frame(right, bg="#1e293b", padx=10, pady=10, bd=1, relief=tk.SOLID)
@@ -789,16 +777,12 @@ class SmartWasteApp:
         )
 
         if correct:
-            msg = f"[{source}] Cảm ơn bạn đã bỏ rác vào {bin_label}! Đã cộng +1 điểm cho {name} (Lớp {cls})."
-            if self.pc_thank_speech_var.get():
-                speak_async("Cảm ơn bạn đã bỏ rác!")
+            msg = f"[{source}] Đã bỏ rác vào {bin_label}! Cộng +1 điểm cho {name} (Lớp {cls})."
         else:
             msg = (
                 f"[{source}] Cảnh báo: Rác là {self.current_waste_vi} nhưng đã bỏ vào {bin_label} "
                 f"(0 điểm cho {name} - Lớp {cls})."
             )
-            if self.pc_thank_speech_var.get():
-                speak_async("Bạn bỏ nhầm thùng rồi, lần sau chú ý nhé!")
 
         self.add_chat("Bot", msg)
         self.reset_turn(speak_prompt=False)

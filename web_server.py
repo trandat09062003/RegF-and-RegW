@@ -595,7 +595,24 @@ def start_web_server(
         def log_message(self, format, *args):
             return
 
+    def _udp_discovery_worker():
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            sock.bind(("0.0.0.0", 5001))
+        except OSError:
+            return
+        reply = f"PHANLOAIRAC_OK:{port}".encode("utf-8")
+        while True:
+            try:
+                data, addr = sock.recvfrom(256)
+                if data.decode("utf-8", errors="ignore").strip() == "PHANLOAIRAC_DISCOVER":
+                    sock.sendto(reply, addr)
+            except Exception:
+                pass
+
     server = ThreadingHTTPServer(("0.0.0.0", port), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=_udp_discovery_worker, daemon=True).start()
     ip = get_local_ip()
     return server, f"http://{ip}:{port}"

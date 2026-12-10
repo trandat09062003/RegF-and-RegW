@@ -1,15 +1,20 @@
 #include <WiFi.h>
+#include <WiFiUdp.h>
 #include <HTTPClient.h>
 
 // ============================================================
-// 1. CAU HINH WI-FI & DIA CHI MAY TINH CHAY app.py
+// 1. CAU HINH WI-FI & TU DONG DO IP MAY TINH (UDP 5001)
 // ============================================================
 const char* WIFI_SSID = "VIETSET_TECH";
 const char* WIFI_PASS = "vs68686868";
 
-// IP may tinh chay app.py (hien thi ngay tren giao dien app.py)
-const char* SERVER_HOST = "192.168.1.72";
-const uint16_t SERVER_PORT = 5000;
+// IP du phong (se tu dong cap nhat bang UDP Broadcast khi ket noi Wi-Fi)
+String serverHost = "192.168.1.72";
+uint16_t serverPort = 5000;
+const uint16_t DISCOVERY_PORT = 5001;
+bool serverFound = false;
+int httpFailCount = 0;
+WiFiUDP udp;
 
 // ============================================================
 // 2. DINH NGHIA CHAN DUNG THEO SO DO wiring_diagram.html
@@ -125,6 +130,42 @@ void calibrateBins() {
   }
 }
 
+void discoverServer() {
+  if (WiFi.status() != WL_CONNECTED) return;
+  udp.begin(DISCOVERY_PORT);
+
+  IPAddress bcast(255, 255, 255, 255);
+  udp.beginPacket(bcast, DISCOVERY_PORT);
+  udp.print("PHANLOAIRAC_DISCOVER");
+  udp.endPacket();
+
+  // Gui them broadcast theo subnet hien tai (ho tro hotspot dien thoai)
+  IPAddress ip = WiFi.localIP();
+  IPAddress subnetBcast(ip[0], ip[1], ip[2], 255);
+  udp.beginPacket(subnetBcast, DISCOVERY_PORT);
+  udp.print("PHANLOAIRAC_DISCOVER");
+  udp.endPacket();
+
+  unsigned long waitStart = millis();
+  while (millis() - waitStart < 1200) {
+    int pktLen = udp.parsePacket();
+    if (pktLen > 0) {
+      String msg = udp.readString();
+      msg.trim();
+      if (msg.startsWith("PHANLOAIRAC_OK:")) {
+        serverHost = udp.remoteIP().toString();
+        int p = msg.substring(15).toInt();
+        if (p > 0) serverPort = (uint16_t)p;
+        serverFound = true;
+        httpFailCount = 0;
+        Serial.printf("[DISCOVER] Tim thay may tinh tai %s:%u\n", serverHost.c_str(), serverPort);
+        return;
+      }
+    }
+    delay(20);
+  }
+}
+
 void connectWiFi() {
   if (WiFi.status() == WL_CONNECTED) return;
   if (String(WIFI_PASS) == "MAT_KHAU_WIFI" || String(WIFI_SSID).length() == 0) {
@@ -145,6 +186,8 @@ void connectWiFi() {
   if (WiFi.status() == WL_CONNECTED) {
     digitalWrite(LED_PIN, HIGH);
     Serial.printf("\n[WiFi] Da ket noi! IP ESP32: %s\n", WiFi.localIP().toString().c_str());
+    serverFound = false;
+    discoverServer();
   } else {
     digitalWrite(LED_PIN, LOW);
     Serial.println("\n[WiFi] Chua ket noi duoc, van gui log & su kien qua USB Serial.");
@@ -171,7 +214,7 @@ void sendSensorLogWiFi() {
   if (WiFi.status() != WL_CONNECTED) return;
 
   HTTPClient http;
-  String url = String("http://") + SERVER_HOST + ":" + String(SERVER_PORT) + "/api/sensor_log";
+  String url = String("http://") + serverHost + ":" + String(serverPort) + "/api/sensor_log";
   http.begin(url);
   http.setTimeout(1500);
   http.addHeader("Content-Type", "application/json");
@@ -188,7 +231,15 @@ void sendSensorLogWiFi() {
   }
   payload += "]}";
 
-  http.POST(payload);
+  int code = http.POST(payload);
+  if (code > 0) {
+    httpFailCount = 0;
+  } else {
+    httpFailCount++;
+    if (httpFailCount >= 3) {
+      serverFound = false;
+    }
+  }
   http.end();
 }
 
@@ -201,7 +252,7 @@ void sendBinDropToWeb(int idx, float distCm, unsigned long seq) {
   }
 
   HTTPClient http;
-  String url = String("http://") + SERVER_HOST + ":" + String(SERVER_PORT) + "/api/bin_drop";
+  String url = String("http://") + serverHost + ":" + String(serverPort) + "/api/bin_drop";
   http.begin(url);
   http.setTimeout(2500);
   http.addHeader("Content-Type", "application/json");
@@ -251,11 +302,16 @@ void loop() {
     Serial.println("[AUDIO] Da ngat nguon MOD0268.");
   }
 
-  // 2. Giu ket noi Wi-Fi on dinh (neu da cau hinh mat khau)
+  // 2. Giu ket noi Wi-Fi & tu dong do IP may tinh (khi IP thay doi)
   static unsigned long lastWifiCheckMs = 0;
   if (WiFi.status() != WL_CONNECTED && now - lastWifiCheckMs > 15000) {
     lastWifiCheckMs = now;
     connectWiFi();
+  }
+  static unsigned long lastDiscoverMs = 0;
+  if (WiFi.status() == WL_CONNECTED && !serverFound && now - lastDiscoverMs > 6000) {
+    lastDiscoverMs = now;
+    discoverServer();
   }
 
   // 3. Quet lan luot 3 cam bien HC-SR04

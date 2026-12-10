@@ -931,33 +931,34 @@ class SmartWasteApp:
 
                 detected_cls = None
                 fg_ratio = 0.0
-                if not has_person:
-                    det_res = det_model(roi, conf=0.55, verbose=False)[0]
-                    best_area = 0
-                    for box in det_res.boxes:
-                        cname = det_res.names[int(box.cls[0])]
-                        if cname in IGNORE_COCO:
-                            continue
-                        bx1, by1, bx2, by2 = map(int, box.xyxy[0].tolist())
-                        area = (bx2 - bx1) * (by2 - by1)
-                        if cname in COCO_TO_WASTE and area > best_area:
-                            best_area = area
-                            detected_cls = COCO_TO_WASTE[cname]
 
-                    if self.bg_gray is not None:
-                        diff_img = cv2.absdiff(self.bg_gray, roi_gray)
-                        _, mask = cv2.threshold(diff_img, 25, 255, cv2.THRESH_BINARY)
-                        fg_ratio = float(np.count_nonzero(mask)) / float(mask.size)
-                        mean_diff = float(np.mean(diff_img))
+                # Uu tien 1: YOLO11n quet toan khung hinh de bat chai lo / hoa qua ngay ca khi nguoi dung canh vat
+                det_res = det_model(frame, conf=0.45, verbose=False)[0]
+                best_area = 0
+                for box in det_res.boxes:
+                    cname = det_res.names[int(box.cls[0])]
+                    if cname in IGNORE_COCO:
+                        continue
+                    bx1, by1, bx2, by2 = map(int, box.xyxy[0].tolist())
+                    area = (bx2 - bx1) * (by2 - by1)
+                    if cname in COCO_TO_WASTE and area > best_area:
+                        best_area = area
+                        detected_cls = COCO_TO_WASTE[cname]
 
-                        if detected_cls is None:
-                            if mean_diff > MOTION_THRESHOLD and fg_ratio > FG_RATIO_MIN:
-                                res = waste_model(roi, verbose=False)[0]
-                                if res.probs.top1conf.item() >= 0.78:
-                                    detected_cls = res.names[res.probs.top1]
-                            elif not self.waiting_clear and mean_diff < 18.0 and fg_ratio < 0.04:
-                                # Chi cap nhat nen khi khung thuc su trong (tranh nuot mat vat the)
-                                cv2.addWeighted(self.bg_gray, 0.95, roi_gray, 0.05, 0, self.bg_gray)
+                # Uu tien 2: Dung model/rac/best.pt cho cac rac khac (la cay, tui nilon, hop sua...) khi khong co mat trong khung
+                if not has_person and self.bg_gray is not None:
+                    diff_img = cv2.absdiff(self.bg_gray, roi_gray)
+                    _, mask = cv2.threshold(diff_img, 25, 255, cv2.THRESH_BINARY)
+                    fg_ratio = float(np.count_nonzero(mask)) / float(mask.size)
+                    mean_diff = float(np.mean(diff_img))
+
+                    if detected_cls is None:
+                        if mean_diff > MOTION_THRESHOLD and fg_ratio > FG_RATIO_MIN:
+                            res = waste_model(roi, verbose=False)[0]
+                            if res.probs.top1conf.item() >= 0.78:
+                                detected_cls = res.names[res.probs.top1]
+                        elif not self.waiting_clear and mean_diff < 18.0 and fg_ratio < 0.04:
+                            cv2.addWeighted(self.bg_gray, 0.95, roi_gray, 0.05, 0, self.bg_gray)
 
                 # Cho rut vat cu ra khoi khung truoc khi quet mon tiep theo
                 if self.waiting_clear:
@@ -965,7 +966,7 @@ class SmartWasteApp:
                         self.waiting_clear = False
                     detected_cls = None
 
-                col = (0, 0, 255) if has_person else ((0, 255, 255) if detected_cls else (200, 200, 200))
+                col = (0, 255, 255) if detected_cls else ((0, 0, 255) if has_person else (200, 200, 200))
                 cv2.rectangle(frame, (x1, y1), (x2, y2), col, 3)
 
                 if detected_cls:

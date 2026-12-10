@@ -99,9 +99,9 @@ for cls_key in STUDENTS:
         FACE_CENTROIDS[cls_key] = np.mean(feats, axis=0)
 
 SFACE_THRESHOLD = 0.50
-STABLE_REQUIRED = 8
-MOTION_THRESHOLD = 38.0
-FG_RATIO_MIN = 0.12
+STABLE_REQUIRED = 6
+MOTION_THRESHOLD = 26.0
+FG_RATIO_MIN = 0.06
 WASTE_IDLE_TIMEOUT = 15.0
 
 _audio_lock = threading.Lock()
@@ -935,7 +935,7 @@ class SmartWasteApp:
                 detected_cls = None
                 fg_ratio = 0.0
                 if not has_person:
-                    det_res = det_model(roi, conf=0.72, verbose=False)[0]
+                    det_res = det_model(roi, conf=0.55, verbose=False)[0]
                     best_area = 0
                     for box in det_res.boxes:
                         cname = det_res.names[int(box.cls[0])]
@@ -949,25 +949,17 @@ class SmartWasteApp:
 
                     if self.bg_gray is not None:
                         diff_img = cv2.absdiff(self.bg_gray, roi_gray)
-                        _, mask = cv2.threshold(diff_img, 30, 255, cv2.THRESH_BINARY)
+                        _, mask = cv2.threshold(diff_img, 25, 255, cv2.THRESH_BINARY)
                         fg_ratio = float(np.count_nonzero(mask)) / float(mask.size)
                         mean_diff = float(np.mean(diff_img))
 
                         if detected_cls is None:
                             if mean_diff > MOTION_THRESHOLD and fg_ratio > FG_RATIO_MIN:
-                                cnts, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-                                if cnts:
-                                    c = max(cnts, key=cv2.contourArea)
-                                    if cv2.contourArea(c) > 3500:
-                                        ox, oy, ow, oh = cv2.boundingRect(c)
-                                        pad = 15
-                                        obj_crop = roi[max(0, oy - pad):min(roi.shape[0], oy + oh + pad),
-                                                       max(0, ox - pad):min(roi.shape[1], ox + ow + pad)]
-                                        res = waste_model(obj_crop, verbose=False)[0]
-                                        if res.probs.top1conf.item() >= 0.90:
-                                            detected_cls = res.names[res.probs.top1]
-                            elif not self.waiting_clear and fg_ratio < 0.08:
-                                # Tu dong thich nghi anh sang nen troi tu nhien ngoai troi
+                                res = waste_model(roi, verbose=False)[0]
+                                if res.probs.top1conf.item() >= 0.78:
+                                    detected_cls = res.names[res.probs.top1]
+                            elif not self.waiting_clear and mean_diff < 18.0 and fg_ratio < 0.04:
+                                # Chi cap nhat nen khi khung thuc su trong (tranh nuot mat vat the)
                                 cv2.addWeighted(self.bg_gray, 0.95, roi_gray, 0.05, 0, self.bg_gray)
 
                 # Cho rut vat cu ra khoi khung truoc khi quet mon tiep theo

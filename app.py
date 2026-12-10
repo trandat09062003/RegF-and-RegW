@@ -298,7 +298,6 @@ class SmartWasteApp:
             "Bot",
             f"Hệ thống sẵn sàng! Web bảng điểm & API ESP32: {self.web_url}",
         )
-        speak_async("Mời bạn đưa khuôn mặt vào camera!")
         self.update_frame()
 
     def _build_ui(self):
@@ -560,8 +559,6 @@ class SmartWasteApp:
         self.lbl_class.config(text="Lớp: ---")
         self.lbl_waste.config(text="Loại rác: Chưa quét")
         self.highlight_bin(None)
-        if speak_prompt:
-            speak_async("Mời bạn đưa khuôn mặt vào camera!")
 
     def _get_web_snapshot(self) -> dict:
         with self._state_lock:

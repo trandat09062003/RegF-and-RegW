@@ -101,6 +101,8 @@ for cls_key in STUDENTS:
 SFACE_THRESHOLD = 0.50
 STABLE_REQUIRED = 8
 MOTION_THRESHOLD = 38.0
+FG_RATIO_MIN = 0.12
+WASTE_IDLE_TIMEOUT = 15.0
 
 _audio_lock = threading.Lock()
 
@@ -253,6 +255,8 @@ class SmartWasteApp:
         self.current_waste_vi = "Chưa xác định"
         self.locked_banner = ""
         self.locked_until = 0.0
+        self.waste_idle_since = 0.0
+        self.waiting_clear = False
         self.last_esp_bin = ""
         self.last_esp_time = ""
         self._state_lock = threading.Lock()
@@ -549,6 +553,8 @@ class SmartWasteApp:
         self.current_waste_key = None
         self.current_waste_vi = "Chưa xác định"
         self.locked_banner = ""
+        self.waste_idle_since = 0.0
+        self.waiting_clear = False
         self.lbl_step_badge.config(text="BƯỚC 1: QUÉT KHUÔN MẶT", bg="#0284c7")
         self.lbl_student.config(text="Học sinh: Đang quét...")
         self.lbl_class.config(text="Lớp: ---")
@@ -785,7 +791,15 @@ class SmartWasteApp:
             )
 
         self.add_chat("Bot", msg)
-        self.reset_turn(speak_prompt=False)
+        # Giu nguyen hoc sinh o Buoc 2 de bo tiep rac (neu ko bo them sau 15s se tu reset ve quet mat)
+        self.current_waste_key = None
+        self.current_waste_vi = "Chưa xác định"
+        self.lbl_waste.config(text="Loại rác: Chưa quét")
+        self.highlight_bin(None)
+        self.waste_idle_since = time.time()
+        self.waiting_clear = False
+        self.stable_count = 0
+        self.last_candidate = None
         return {
             "ok": True,
             "correct": correct,
@@ -894,6 +908,8 @@ class SmartWasteApp:
                         self.state = "SCAN_WASTE"
                         self.lbl_step_badge.config(text="BƯỚC 2: QUÉT RÁC THẢI", bg="#16a34a")
                         self.bg_gray = None
+                        self.waste_idle_since = now + 2.5
+                        self.waiting_clear = False
                         self.stable_count = 0
                         self.last_candidate = None
                 else:
@@ -917,6 +933,7 @@ class SmartWasteApp:
                     self.bg_gray = roi_gray.copy()
 
                 detected_cls = None
+                fg_ratio = 0.0
                 if not has_person:
                     det_res = det_model(roi, conf=0.72, verbose=False)[0]
                     best_area = 0
@@ -930,27 +947,40 @@ class SmartWasteApp:
                             best_area = area
                             detected_cls = COCO_TO_WASTE[cname]
 
-                    if detected_cls is None and self.bg_gray is not None:
+                    if self.bg_gray is not None:
                         diff_img = cv2.absdiff(self.bg_gray, roi_gray)
-                        if float(np.mean(diff_img)) > MOTION_THRESHOLD:
-                            _, mask = cv2.threshold(diff_img, 25, 255, cv2.THRESH_BINARY)
-                            cnts, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-                            obj_crop = roi
-                            if cnts:
-                                c = max(cnts, key=cv2.contourArea)
-                                if cv2.contourArea(c) > 2500:
-                                    ox, oy, ow, oh = cv2.boundingRect(c)
-                                    pad = 15
-                                    obj_crop = roi[max(0, oy - pad):min(roi.shape[0], oy + oh + pad),
-                                                   max(0, ox - pad):min(roi.shape[1], ox + ow + pad)]
-                            res = waste_model(obj_crop, verbose=False)[0]
-                            if res.probs.top1conf.item() >= 0.80:
-                                detected_cls = res.names[res.probs.top1]
+                        _, mask = cv2.threshold(diff_img, 30, 255, cv2.THRESH_BINARY)
+                        fg_ratio = float(np.count_nonzero(mask)) / float(mask.size)
+                        mean_diff = float(np.mean(diff_img))
+
+                        if detected_cls is None:
+                            if mean_diff > MOTION_THRESHOLD and fg_ratio > FG_RATIO_MIN:
+                                cnts, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+                                if cnts:
+                                    c = max(cnts, key=cv2.contourArea)
+                                    if cv2.contourArea(c) > 3500:
+                                        ox, oy, ow, oh = cv2.boundingRect(c)
+                                        pad = 15
+                                        obj_crop = roi[max(0, oy - pad):min(roi.shape[0], oy + oh + pad),
+                                                       max(0, ox - pad):min(roi.shape[1], ox + ow + pad)]
+                                        res = waste_model(obj_crop, verbose=False)[0]
+                                        if res.probs.top1conf.item() >= 0.90:
+                                            detected_cls = res.names[res.probs.top1]
+                            elif not self.waiting_clear and fg_ratio < 0.08:
+                                # Tu dong thich nghi anh sang nen troi tu nhien ngoai troi
+                                cv2.addWeighted(self.bg_gray, 0.95, roi_gray, 0.05, 0, self.bg_gray)
+
+                # Cho rut vat cu ra khoi khung truoc khi quet mon tiep theo
+                if self.waiting_clear:
+                    if detected_cls is None and fg_ratio < 0.08:
+                        self.waiting_clear = False
+                    detected_cls = None
 
                 col = (0, 0, 255) if has_person else ((0, 255, 255) if detected_cls else (200, 200, 200))
                 cv2.rectangle(frame, (x1, y1), (x2, y2), col, 3)
 
                 if detected_cls:
+                    self.waste_idle_since = now
                     if detected_cls == self.last_candidate:
                         self.stable_count += 1
                     else:
@@ -964,18 +994,30 @@ class SmartWasteApp:
                         self.lbl_waste.config(text=f"Loại rác: {vi_lbl}")
                         self.highlight_bin(detected_cls)
                         self.locked_banner = f"CHOT RAC: {ascii_lbl}"
-                        self.add_chat("Bot", speech + " Bấm nút 'ĐÃ BỎ RÁC' khi bỏ vào thùng nhé!")
+                        self.add_chat("Bot", speech + " Bỏ vào thùng hoặc đưa thêm rác tiếp nhé!")
                         speak_async(speech)
                         self.locked_until = now + 3.0
+                        self.waste_idle_since = now + 3.0
+                        self.waiting_clear = True
                         self.stable_count = 0
                         self.last_candidate = None
                 else:
                     self.stable_count = 0
                     self.last_candidate = None
 
-                msg = "Tranh mat khoi khung rac!" if has_person else "BUOC 2: Dua rac vao khung..."
-                cv2.putText(frame, msg, (20, 42), cv2.FONT_HERSHEY_SIMPLEX, 0.75,
-                            (0, 0, 255) if has_person else (0, 255, 255), 2)
+                rem = max(0, int(WASTE_IDLE_TIMEOUT - (now - self.waste_idle_since)))
+                if self.waste_idle_since > 0 and now - self.waste_idle_since >= WASTE_IDLE_TIMEOUT:
+                    self.add_chat("Bot", "Hết thời gian chờ bỏ rác, quay lại quét khuôn mặt!")
+                    self.reset_turn(speak_prompt=True)
+                else:
+                    if has_person:
+                        msg = "Tranh mat khoi khung rac!"
+                    elif self.waiting_clear:
+                        msg = f"Da chot! Bo rac hoac rut vat ra ({rem}s)"
+                    else:
+                        msg = f"BUOC 2: Dua rac vao khung... ({rem}s)"
+                    cv2.putText(frame, msg, (20, 42), cv2.FONT_HERSHEY_SIMPLEX, 0.72,
+                                (0, 0, 255) if has_person else (0, 255, 255), 2)
 
             rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             img_tk = ImageTk.PhotoImage(Image.fromarray(rgb))

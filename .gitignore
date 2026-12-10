@@ -1,6 +1,7 @@
 data/raw_videos/
 data/datanew/
 datanew/
+error/
 data/*.zip
 audio_cache/
 logs/

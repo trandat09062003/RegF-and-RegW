@@ -8,11 +8,13 @@ import subprocess
 import threading
 import time
 import tkinter as tk
+from collections import deque
 from datetime import datetime
 from tkinter import messagebox, scrolledtext, ttk
 import unicodedata
 import urllib.parse
 import urllib.request
+import webbrowser
 import winsound
 
 import cv2
@@ -20,13 +22,22 @@ import numpy as np
 from PIL import Image, ImageTk
 from ultralytics import YOLO
 
+try:
+    import serial
+    import serial.tools.list_ports
+except ImportError:
+    serial = None
+
 from chatbot_rac import ask_chatbot
+from web_server import BIN_ALIASES, BIN_LABELS, start_web_server
 
 # --- Cau hinh duong dan ---
 STUDENTS_FILE = "students.json"
 LOG_DIR = "logs"
 LOG_FILE = os.path.join(LOG_DIR, "lich_su_bo_rac.csv")
+SENSOR_LOG_FILE = os.path.join(LOG_DIR, "lich_su_cam_bien_sr04.csv")
 AUDIO_CACHE_DIR = "audio_cache"
+WEB_PORT = 5000
 os.makedirs(LOG_DIR, exist_ok=True)
 os.makedirs(AUDIO_CACHE_DIR, exist_ok=True)
 
@@ -162,19 +173,64 @@ def identify_face(face_crop) -> tuple[str, float]:
     return best_cls, best_sim
 
 
-def append_attendance_log(student_id: str, student_name: str, student_class: str, waste_label: str):
+def append_attendance_log(
+    student_id: str,
+    student_name: str,
+    student_class: str,
+    waste_label: str,
+    bin_label: str = "",
+    result_label: str = "Bỏ đúng thùng",
+    points: int = 1,
+    source: str = "App",
+):
     file_exists = os.path.exists(LOG_FILE)
     with open(LOG_FILE, "a", newline="", encoding="utf-8-sig") as f:
         writer = csv.writer(f)
         if not file_exists:
-            writer.writerow(["Thoi_gian", "Ma_hoc_sinh", "Ten_hoc_sinh", "Lop", "Loai_rac", "Diem"])
+            writer.writerow([
+                "Thoi_gian",
+                "Ma_hoc_sinh",
+                "Ten_hoc_sinh",
+                "Lop",
+                "Loai_rac",
+                "Thung_da_bo",
+                "Ket_qua",
+                "Diem",
+                "Nguon",
+            ])
         writer.writerow([
             datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             student_id,
             student_name,
             student_class,
             waste_label,
-            1,
+            bin_label or waste_label,
+            result_label,
+            points,
+            source,
+        ])
+
+
+def append_sensor_log(source: str, d1: float, d2: float, d3: float, event: str = "Định kỳ"):
+    file_exists = os.path.exists(SENSOR_LOG_FILE)
+    with open(SENSOR_LOG_FILE, "a", newline="", encoding="utf-8-sig") as f:
+        writer = csv.writer(f)
+        if not file_exists:
+            writer.writerow([
+                "Thoi_gian",
+                "Nguon",
+                "SR04_1_HuuCo_cm",
+                "SR04_2_TaiChe_cm",
+                "SR04_3_ConLai_cm",
+                "Su_kien",
+            ])
+        writer.writerow([
+            datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            source,
+            f"{d1:.1f}",
+            f"{d2:.1f}",
+            f"{d3:.1f}",
+            event,
         ])
 
 
@@ -182,7 +238,7 @@ class SmartWasteApp:
     def __init__(self, root: tk.Tk):
         self.root = root
         self.root.title("Ngôi Nhà Phân Loại Rác Thông Minh AI")
-        self.root.geometry("1180x720")
+        self.root.geometry("1200x760")
         self.root.configure(bg="#0f172a")
 
         # State
@@ -193,18 +249,52 @@ class SmartWasteApp:
         self.current_student_id = "nguoi_la"
         self.current_student_name = "Đang quét..."
         self.current_student_class = "---"
+        self.current_waste_key = None
         self.current_waste_vi = "Chưa xác định"
         self.locked_banner = ""
         self.locked_until = 0.0
+        self.last_esp_bin = ""
+        self.last_esp_time = ""
+        self._state_lock = threading.Lock()
+        self._stop_serial = threading.Event()
+        self._seen_drop_seqs = {}
+        self._last_sensor_csv_ts = 0.0
+        self._last_logged_dists = (-999.0, -999.0, -999.0)
+        self.sensors = [
+            {"id": 1, "bin": "huu_co", "dist": -1.0, "base": 0.0, "limit": 18.0, "occupied": False},
+            {"id": 2, "bin": "tai_che", "dist": -1.0, "base": 0.0, "limit": 18.0, "occupied": False},
+            {"id": 3, "bin": "rac_con_lai", "dist": -1.0, "base": 0.0, "limit": 18.0, "occupied": False},
+        ]
+        self.sensor_logs = deque(maxlen=30)
+        self.sensor_source = ""
+        self.sensor_updated_at = ""
+        self.pc_thank_speech_var = tk.BooleanVar(value=True)
+
+        self.web_server, self.web_url = start_web_server(
+            WEB_PORT,
+            LOG_FILE,
+            SENSOR_LOG_FILE,
+            self._get_web_snapshot,
+            self._on_web_bin_drop,
+            self._on_sensor_log,
+        )
+        print(f"[WEB] Dang chay tai: {self.web_url}")
 
         self._build_ui()
+        self.root.protocol("WM_DELETE_WINDOW", self.on_close)
+        if serial is not None:
+            threading.Thread(target=self._serial_reader_worker, daemon=True).start()
+
         self.cap = cv2.VideoCapture(0)
         if not self.cap.isOpened():
             messagebox.showerror("Lỗi", "Không mở được webcam!")
-            self.root.destroy()
+            self.on_close()
             return
 
-        self.add_chat("Bot", "Hệ thống sẵn sàng! Mời bạn đứng trước camera để nhận diện khuôn mặt.")
+        self.add_chat(
+            "Bot",
+            f"Hệ thống sẵn sàng! Web bảng điểm & API ESP32: {self.web_url}",
+        )
         speak_async("Mời bạn đưa khuôn mặt vào camera!")
         self.update_frame()
 
@@ -304,6 +394,14 @@ class SmartWasteApp:
         self.lbl_class.pack(anchor="w", pady=(2, 4))
         self.lbl_waste = tk.Label(info_box, text="Loại rác: Chưa quét", bg="#1e293b", fg="#4ade80", font=("Segoe UI", 11, "bold"))
         self.lbl_waste.pack(anchor="w")
+        self.lbl_sr04_live = tk.Label(
+            info_box,
+            text="SR04: #1 -- cm | #2 -- cm | #3 -- cm",
+            bg="#1e293b",
+            fg="#38bdf8",
+            font=("Consolas", 9),
+        )
+        self.lbl_sr04_live.pack(anchor="w", pady=(4, 0))
 
         # Sensor + Summary buttons
         tk.Button(
@@ -332,7 +430,44 @@ class SmartWasteApp:
             pady=7,
             cursor="hand2",
             command=self.show_weekly_summary,
-        ).pack(fill=tk.X, pady=(0, 10))
+        ).pack(fill=tk.X, pady=(0, 6))
+
+        web_bar = tk.Frame(right, bg="#1e293b", padx=10, pady=8, bd=1, relief=tk.SOLID)
+        web_bar.pack(fill=tk.X, pady=(0, 8))
+        tk.Label(
+            web_bar,
+            text=f"Web & IP cho ESP32: {self.web_url}",
+            bg="#1e293b",
+            fg="#38bdf8",
+            font=("Consolas", 9, "bold"),
+        ).pack(anchor="w")
+        web_ctrl = tk.Frame(web_bar, bg="#1e293b")
+        web_ctrl.pack(fill=tk.X, pady=(6, 0))
+        tk.Button(
+            web_ctrl,
+            text="Mở Web Bảng Điểm",
+            bg="#2563eb",
+            fg="white",
+            activebackground="#1d4ed8",
+            activeforeground="white",
+            relief=tk.FLAT,
+            font=("Segoe UI", 9, "bold"),
+            padx=10,
+            pady=4,
+            cursor="hand2",
+            command=lambda: webbrowser.open(self.web_url),
+        ).pack(side=tk.LEFT)
+        tk.Checkbutton(
+            web_ctrl,
+            text="Loa PC đọc cảm ơn",
+            variable=self.pc_thank_speech_var,
+            bg="#1e293b",
+            fg="#cbd5e1",
+            selectcolor="#0f172a",
+            activebackground="#1e293b",
+            activeforeground="#f8fafc",
+            font=("Segoe UI", 9),
+        ).pack(side=tk.RIGHT)
 
         # Chatbot card
         chat_card = tk.Frame(right, bg="#1e293b", padx=10, pady=10, bd=1, relief=tk.SOLID)
@@ -415,7 +550,7 @@ class SmartWasteApp:
         else:
             self.lbl_step_badge.config(text="BƯỚC 2: QUÉT RÁC THẢI", bg="#16a34a")
 
-    def reset_turn(self):
+    def reset_turn(self, speak_prompt: bool = True):
         self.state = "SCAN_FACE"
         self.stable_count = 0
         self.last_candidate = None
@@ -423,6 +558,7 @@ class SmartWasteApp:
         self.current_student_id = "nguoi_la"
         self.current_student_name = "Đang quét..."
         self.current_student_class = "---"
+        self.current_waste_key = None
         self.current_waste_vi = "Chưa xác định"
         self.locked_banner = ""
         self.lbl_step_badge.config(text="BƯỚC 1: QUÉT KHUÔN MẶT", bg="#0284c7")
@@ -430,16 +566,269 @@ class SmartWasteApp:
         self.lbl_class.config(text="Lớp: ---")
         self.lbl_waste.config(text="Loại rác: Chưa quét")
         self.highlight_bin(None)
-        speak_async("Mời bạn đưa khuôn mặt vào camera!")
+        if speak_prompt:
+            speak_async("Mời bạn đưa khuôn mặt vào camera!")
 
-    def trigger_bin_sensor(self):
+    def _get_web_snapshot(self) -> dict:
+        with self._state_lock:
+            return {
+                "state": self.state,
+                "student_id": self.current_student_id,
+                "student_name": self.current_student_name,
+                "student_class": self.current_student_class,
+                "waste_key": self.current_waste_key,
+                "waste_vi": self.current_waste_vi,
+                "last_esp_bin": self.last_esp_bin,
+                "last_esp_time": self.last_esp_time,
+                "sensors": [dict(s) for s in self.sensors],
+                "sensor_logs": list(self.sensor_logs),
+                "sensor_source": self.sensor_source,
+                "sensor_updated_at": self.sensor_updated_at,
+            }
+
+    def _refresh_sr04_label(self):
+        with self._state_lock:
+            vals = []
+            for idx, s in enumerate(self.sensors, start=1):
+                d = s["dist"]
+                vals.append(f"#{idx} {d:.1f}cm" if d >= 0 else f"#{idx} --")
+            txt = f"SR04 ({self.sensor_source or 'Chờ'}): " + " | ".join(vals)
+        try:
+            self.lbl_sr04_live.config(text=txt)
+        except Exception:
+            pass
+
+    def _on_sensor_log(self, sensors: list[dict], source: str = "ESP32", event: str = "") -> dict:
+        now_ts = time.time()
+        now_str = datetime.now().strftime("%H:%M:%S")
+        normalized = []
+        for idx in range(3):
+            raw = sensors[idx] if idx < len(sensors) else {}
+            normalized.append({
+                "id": idx + 1,
+                "bin": str(raw.get("bin", ["huu_co", "tai_che", "rac_con_lai"][idx])),
+                "dist": float(raw.get("dist", -1.0)),
+                "base": float(raw.get("base", 0.0)),
+                "limit": float(raw.get("limit", 18.0)),
+                "occupied": bool(raw.get("occupied", False)),
+            })
+
+        d1, d2, d3 = normalized[0]["dist"], normalized[1]["dist"], normalized[2]["dist"]
+        if not event:
+            occ_bins = [BIN_LABELS.get(s["bin"], s["bin"]) for s in normalized if s["occupied"]]
+            event = f"Có vật: {', '.join(occ_bins)}" if occ_bins else "Bình thường"
+
+        with self._state_lock:
+            self.sensors = normalized
+            self.sensor_source = source
+            self.sensor_updated_at = now_str
+
+            prev_d1, prev_d2, prev_d3 = self._last_logged_dists
+            moved = (
+                abs(d1 - prev_d1) >= 2.0
+                or abs(d2 - prev_d2) >= 2.0
+                or abs(d3 - prev_d3) >= 2.0
+            )
+            should_log = event.startswith("Bỏ rác") or moved or (now_ts - self._last_sensor_csv_ts >= 5.0)
+            if should_log:
+                self._last_sensor_csv_ts = now_ts
+                self._last_logged_dists = (d1, d2, d3)
+                self.sensor_logs.appendleft({
+                    "time": now_str,
+                    "source": source,
+                    "d1": d1,
+                    "d2": d2,
+                    "d3": d3,
+                    "event": event,
+                })
+                append_sensor_log(source, d1, d2, d3, event)
+
+        try:
+            self.root.after(0, self._refresh_sr04_label)
+        except Exception:
+            pass
+        return {"ok": True}
+
+    def _on_web_bin_drop(
+        self,
+        bin_key: str,
+        source: str,
+        distance_cm: float | None,
+        seq: int | None = None,
+    ) -> dict:
+        if seq is not None:
+            now_ts = time.time()
+            with self._state_lock:
+                # Xoa seq cu qua 30s
+                expired = [k for k, t in self._seen_drop_seqs.items() if now_ts - t > 30.0]
+                for k in expired:
+                    self._seen_drop_seqs.pop(k, None)
+                if seq in self._seen_drop_seqs:
+                    return {"ok": True, "correct": True, "points": 0, "message": "Da ghi nhan truoc do"}
+                self._seen_drop_seqs[seq] = now_ts
+
+        done = threading.Event()
+        result_box = {}
+
+        def _run():
+            try:
+                result_box["data"] = self.process_bin_drop(
+                    bin_key=bin_key, source=source, distance_cm=distance_cm
+                )
+            finally:
+                done.set()
+
+        self.root.after(0, _run)
+        if not done.wait(timeout=2.0):
+            return {"ok": False, "correct": False, "message": "Timeout xu ly tren giao dien"}
+        return result_box.get("data", {"ok": False, "correct": False})
+
+    def _serial_reader_worker(self):
+        """Tu dong doc log 3 cam bien HC-SR04 va tin hieu bo rac qua cong USB Serial (COM)."""
+        while not self._stop_serial.is_set():
+            port_name = None
+            for p in serial.tools.list_ports.comports():
+                desc = (p.description or "").upper()
+                if any(tag in desc for tag in ("CH340", "CP210", "USB-SERIAL", "ESP32", "UART")):
+                    port_name = p.device
+                    break
+            if not port_name:
+                self._stop_serial.wait(2.0)
+                continue
+
+            try:
+                with serial.Serial(port_name, 115200, timeout=1.0) as ser:
+                    print(f"[SERIAL] Da ket noi ESP32 tai {port_name}")
+                    while not self._stop_serial.is_set():
+                        raw = ser.readline().decode("utf-8", errors="ignore").strip()
+                        if not raw:
+                            continue
+                        if raw.startswith("SR04_LOG|"):
+                            parts = raw.split("|")[1:]
+                            if len(parts) == 3:
+                                sensors = []
+                                bins = ["huu_co", "tai_che", "rac_con_lai"]
+                                for i, part in enumerate(parts):
+                                    vals = part.split(",")
+                                    if len(vals) >= 4:
+                                        sensors.append({
+                                            "id": i + 1,
+                                            "bin": bins[i],
+                                            "dist": float(vals[0]),
+                                            "base": float(vals[1]),
+                                            "limit": float(vals[2]),
+                                            "occupied": vals[3] == "1",
+                                        })
+                                if len(sensors) == 3:
+                                    self._on_sensor_log(sensors, source=f"ESP32-{port_name}")
+                        elif raw.startswith("SR04_DROP|"):
+                            parts = raw.split("|")
+                            if len(parts) >= 4:
+                                seq = int(parts[1])
+                                bin_key = BIN_ALIASES.get(parts[2].strip().lower())
+                                dist = float(parts[3])
+                                if bin_key:
+                                    with self._state_lock:
+                                        cur_sensors = [dict(s) for s in self.sensors]
+                                    self._on_sensor_log(
+                                        cur_sensors,
+                                        source=f"ESP32-{port_name}",
+                                        event=f"Bỏ rác: {BIN_LABELS.get(bin_key, bin_key)}",
+                                    )
+                                    self._on_web_bin_drop(bin_key, "ESP32", dist, seq=seq)
+            except Exception:
+                self._stop_serial.wait(2.0)
+
+    def process_bin_drop(
+        self,
+        bin_key: str | None = None,
+        source: str = "App",
+        distance_cm: float | None = None,
+    ) -> dict:
         name = self.current_student_name if self.current_student_name != "Đang quét..." else "Khách"
         cls = self.current_student_class if self.current_student_class != "---" else "Khác"
-        append_attendance_log(self.current_student_id, name, cls, self.current_waste_vi)
-        msg = f"Cảm ơn bạn đã bỏ rác! Đã lưu +1 điểm cho {name} (Lớp {cls})."
+
+        if bin_key is None:
+            bin_label = BIN_LABELS.get(self.current_waste_key, self.current_waste_vi)
+            waste_for_log = self.current_waste_vi
+            correct = True
+            points = 1
+            result_label = "Xác nhận thủ công"
+        else:
+            bin_label = BIN_LABELS.get(bin_key, bin_key)
+            if source.upper() == "ESP32":
+                dist_txt = f" ({distance_cm:.1f} cm)" if distance_cm is not None else ""
+                self.last_esp_bin = f"{bin_label}{dist_txt}"
+                self.last_esp_time = datetime.now().strftime("%H:%M:%S")
+
+            if self.current_waste_key is None:
+                waste_for_log = bin_label
+                correct = True
+                points = 1
+                result_label = "Ghi nhận cảm biến"
+            elif bin_key == self.current_waste_key:
+                waste_for_log = self.current_waste_vi
+                correct = True
+                points = 1
+                result_label = "Bỏ đúng thùng"
+            else:
+                waste_for_log = self.current_waste_vi
+                correct = False
+                points = 0
+                result_label = "Bỏ sai thùng"
+
+        append_attendance_log(
+            student_id=self.current_student_id,
+            student_name=name,
+            student_class=cls,
+            waste_label=waste_for_log,
+            bin_label=bin_label,
+            result_label=result_label,
+            points=points,
+            source=source,
+        )
+
+        if correct:
+            msg = f"[{source}] Cảm ơn bạn đã bỏ rác vào {bin_label}! Đã cộng +1 điểm cho {name} (Lớp {cls})."
+            if self.pc_thank_speech_var.get():
+                speak_async("Cảm ơn bạn đã bỏ rác!")
+        else:
+            msg = (
+                f"[{source}] Cảnh báo: Rác là {self.current_waste_vi} nhưng đã bỏ vào {bin_label} "
+                f"(0 điểm cho {name} - Lớp {cls})."
+            )
+            if self.pc_thank_speech_var.get():
+                speak_async("Bạn bỏ nhầm thùng rồi, lần sau chú ý nhé!")
+
         self.add_chat("Bot", msg)
-        speak_async("Cảm ơn bạn đã bỏ rác!")
-        self.reset_turn()
+        self.reset_turn(speak_prompt=False)
+        return {
+            "ok": True,
+            "correct": correct,
+            "points": points,
+            "student": name,
+            "class": cls,
+            "bin": bin_label,
+            "message": msg,
+        }
+
+    def trigger_bin_sensor(self):
+        self.process_bin_drop(bin_key=None, source="App")
+
+    def on_close(self):
+        self._stop_serial.set()
+        try:
+            if hasattr(self, "web_server") and self.web_server:
+                self.web_server.shutdown()
+                self.web_server.server_close()
+        except Exception:
+            pass
+        try:
+            if hasattr(self, "cap") and self.cap and self.cap.isOpened():
+                self.cap.release()
+        except Exception:
+            pass
+        self.root.destroy()
 
     def show_weekly_summary(self):
         if not os.path.exists(LOG_FILE):
@@ -586,6 +975,7 @@ class SmartWasteApp:
 
                     if self.stable_count >= STABLE_REQUIRED:
                         ascii_lbl, vi_lbl, speech = WASTE_INFO[detected_cls]
+                        self.current_waste_key = detected_cls
                         self.current_waste_vi = vi_lbl
                         self.lbl_waste.config(text=f"Loại rác: {vi_lbl}")
                         self.highlight_bin(detected_cls)

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sơ Đồ Nối Mạch ESP32 Full 30 Chân - 3 HC-SR04 - Module Thẻ Nhớ MOD0268</title>
+  <title>Sơ Đồ Nối Mạch ESP32 Full 30 Chân - 3 HC-SR04 - Transistor C1815 + MOD0268</title>
   <style>
     :root {
       --bg: #0f172a;
@@ -15,9 +15,7 @@
       --blue: #38bdf8;
       --yellow: #facc15;
       --red: #ef4444;
-      --purple: #c084fc;
       --orange: #fb923c;
-      --teal: #2dd4bf;
     }
     * { box-sizing: border-box; font-family: "Segoe UI", system-ui, sans-serif; }
     body {
@@ -77,10 +75,6 @@
       stroke-linecap: round;
       stroke-linejoin: round;
       transition: opacity 0.2s, stroke-width 0.2s;
-    }
-    .wire.opt {
-      stroke-dasharray: 6 5;
-      stroke-width: 2.5;
     }
     .wire.dim { opacity: 0.12; }
     .wire.hi { stroke-width: 4.8; filter: drop-shadow(0 0 5px currentColor); }
@@ -156,9 +150,9 @@
       font-size: 13px;
       line-height: 1.55;
     }
-    .note.warn {
-      background: rgba(239, 68, 68, 0.1);
-      border-color: rgba(239, 68, 68, 0.4);
+    .note.info {
+      background: rgba(56, 189, 248, 0.1);
+      border-color: rgba(56, 189, 248, 0.38);
     }
     code {
       background: #0f172a;
@@ -181,21 +175,21 @@
   </style>
 </head>
 <body>
-  <h1>Sơ Đồ Nối Mạch Chi Tiết: ESP32 DevKit V1 (Full 30 Chân) + 3 HC-SR04 + Module Thẻ Nhớ MOD0268</h1>
-  <div class="sub">Bấm vào từng nhóm ở dưới để lọc đường dây, hoặc rê chuột vào từng chân trên ESP32 để xem chi tiết GPIO.</div>
+  <h1>Sơ Đồ Mạch Chi Tiết: ESP32 (Full 30 Chân) + 3 HC-SR04 + Transistor C1815 + Module MOD0268</h1>
+  <div class="sub">Dùng Transistor NPN <code>C1815</code> (thứ tự chân nhìn mặt dẹt: <b>E – C – B</b>) + trở <code>470Ω</code> đóng/ngắt nguồn <code>MOD0268</code> qua chân <code>D17</code>.</div>
 
   <div class="controls">
     <button class="btn active" onclick="filterGroup('all', this)">Hiện tất cả dây</button>
     <button class="btn" onclick="filterGroup('s1', this)">Thùng 1: Hữu cơ (SR04-1)</button>
     <button class="btn" onclick="filterGroup('s2', this)">Thùng 2: Vô cơ / Tái chế (SR04-2)</button>
     <button class="btn" onclick="filterGroup('s3', this)">Thùng 3: Còn lại (SR04-3)</button>
-    <button class="btn" onclick="filterGroup('audio', this)">Module Thẻ Nhớ MOD0268 + Loa</button>
+    <button class="btn" onclick="filterGroup('audio', this)">Transistor C1815 + MOD0268 + Loa</button>
     <button class="btn" onclick="filterGroup('pwr', this)">Nguồn (VIN 5V / 3V3 / GND)</button>
   </div>
 
   <div class="grid">
     <div class="card">
-      <svg viewBox="0 0 980 700">
+      <svg viewBox="0 0 1010 700">
         <!-- ESP32 DevKit V1 (Full 30 Pins, Antenna Top, USB Bottom) -->
         <rect x="415" y="45" width="140" height="32" rx="4" fill="#1e293b" stroke="#475569" stroke-width="1.5" />
         <path d="M430,68 L430,54 L444,54 L444,64 L458,64 L458,54 L472,54 L472,64 L486,64 L486,54 L500,54 L500,64 L514,64 L514,54 L528,54 L528,68" fill="none" stroke="#eab308" stroke-width="1.5" />
@@ -215,40 +209,40 @@
 
         <!-- ESP32 LEFT 15 PINS (Top to Bottom: EN -> VIN) -->
         <g font-size="10.5" font-family="Consolas, monospace">
-          <g class="pin-item" data-info="EN (Chân L1): Reset chip ESP32 (kéo xuống GND để reset) — Không nối"><circle cx="368" cy="165" r="5" fill="#475569"/><text x="380" y="169" fill="#94a3b8">EN</text></g>
-          <g class="pin-item" data-info="VP / GPIO36 (Chân L2): Chỉ nhận vào (Input-only, ADC1_0) — Còn trống"><circle cx="368" cy="193" r="5" fill="#475569"/><text x="380" y="197" fill="#94a3b8">VP (36) [In]</text></g>
-          <g class="pin-item" data-info="VN / GPIO39 (Chân L3): Chỉ nhận vào (Input-only, ADC1_3) — Còn trống"><circle cx="368" cy="221" r="5" fill="#475569"/><text x="380" y="225" fill="#94a3b8">VN (39) [In]</text></g>
-          <g class="pin-item" data-info="D34 / GPIO34 (Chân L4): Chỉ nhận vào (Input-only, ADC1_6) — Còn trống"><circle cx="368" cy="249" r="5" fill="#475569"/><text x="380" y="253" fill="#94a3b8">D34 [In]</text></g>
-          <g class="pin-item" data-info="D35 / GPIO35 (Chân L5): Chỉ nhận vào (Input-only, ADC1_7) — Còn trống"><circle cx="368" cy="277" r="5" fill="#475569"/><text x="380" y="281" fill="#94a3b8">D35 [In]</text></g>
-          <g class="pin-item" data-info="D32 / GPIO32 (Chân L6): GPIO đa năng, ADC1_4, Touch — Còn trống"><circle cx="368" cy="305" r="5" fill="#475569"/><text x="380" y="309" fill="#94a3b8">D32</text></g>
-          <g class="pin-item" data-info="D33 / GPIO33 (Chân L7): GPIO đa năng, ADC1_5 (có thể thay thế cho D12) — Còn trống"><circle cx="368" cy="333" r="5" fill="#475569"/><text x="380" y="337" fill="#94a3b8">D33</text></g>
-          <g class="pin-item" data-info="D25 / GPIO25 (Chân L8): ĐANG DÙNG — Nối Echo của SR04 #3 (Thùng Còn lại)"><circle cx="368" cy="361" r="5.5" fill="#22c55e"/><text x="380" y="365" fill="#f8fafc" font-weight="bold">D25 (Echo-3)</text></g>
-          <g class="pin-item" data-info="D26 / GPIO26 (Chân L9): ĐANG DÙNG — Nối Trig của SR04 #3 (Thùng Còn lại)"><circle cx="368" cy="389" r="5.5" fill="#facc15"/><text x="380" y="393" fill="#f8fafc" font-weight="bold">D26 (Trig-3)</text></g>
-          <g class="pin-item" data-info="D27 / GPIO27 (Chân L10): ĐANG DÙNG — Nối Echo của SR04 #2 (Thùng Vô cơ)"><circle cx="368" cy="417" r="5.5" fill="#22c55e"/><text x="380" y="421" fill="#f8fafc" font-weight="bold">D27 (Echo-2)</text></g>
-          <g class="pin-item" data-info="D14 / GPIO14 (Chân L11): ĐANG DÙNG — Nối Trig của SR04 #2 (Thùng Vô cơ)"><circle cx="368" cy="445" r="5.5" fill="#facc15"/><text x="380" y="449" fill="#f8fafc" font-weight="bold">D14 (Trig-2)</text></g>
-          <g class="pin-item" data-info="D12 / GPIO12 (Chân L12): ĐANG DÙNG — Nối Echo của SR04 #1 (Thùng Hữu cơ) *Lưu ý chân boot"><circle cx="368" cy="473" r="5.5" fill="#22c55e"/><text x="380" y="477" fill="#f8fafc" font-weight="bold">D12 (Echo-1)*</text></g>
-          <g class="pin-item" data-info="D13 / GPIO13 (Chân L13): ĐANG DÙNG — Nối Trig của SR04 #1 (Thùng Hữu cơ)"><circle cx="368" cy="501" r="5.5" fill="#facc15"/><text x="380" y="505" fill="#f8fafc" font-weight="bold">D13 (Trig-1)</text></g>
-          <g class="pin-item" data-info="GND (Chân L14): ĐANG DÙNG — Mass chung nối GND của cả 3 cảm biến SR04"><circle cx="368" cy="529" r="5.5" fill="#64748b"/><text x="380" y="533" fill="#f8fafc" font-weight="bold">GND</text></g>
-          <g class="pin-item" data-info="VIN (Chân L15): ĐANG DÙNG — Xuất nguồn 5V từ USB sang chân + (VCC) của Module MOD0268"><circle cx="368" cy="557" r="5.5" fill="#ef4444"/><text x="380" y="561" fill="#f8fafc" font-weight="bold">VIN (5V)</text></g>
+          <g class="pin-item" data-info="EN (L1): Reset chip ESP32 (kéo xuống GND để reset) — Còn trống"><circle cx="368" cy="165" r="5" fill="#475569"/><text x="380" y="169" fill="#94a3b8">EN</text></g>
+          <g class="pin-item" data-info="VP / GPIO36 (L2): Chỉ nhận vào (Input-only, ADC1_0) — Còn trống"><circle cx="368" cy="193" r="5" fill="#475569"/><text x="380" y="197" fill="#94a3b8">VP (36) [In]</text></g>
+          <g class="pin-item" data-info="VN / GPIO39 (L3): Chỉ nhận vào (Input-only, ADC1_3) — Còn trống"><circle cx="368" cy="221" r="5" fill="#475569"/><text x="380" y="225" fill="#94a3b8">VN (39) [In]</text></g>
+          <g class="pin-item" data-info="D34 / GPIO34 (L4): Chỉ nhận vào (Input-only, ADC1_6) — Còn trống"><circle cx="368" cy="249" r="5" fill="#475569"/><text x="380" y="253" fill="#94a3b8">D34 [In]</text></g>
+          <g class="pin-item" data-info="D35 / GPIO35 (L5): Chỉ nhận vào (Input-only, ADC1_7) — Còn trống"><circle cx="368" cy="277" r="5" fill="#475569"/><text x="380" y="281" fill="#94a3b8">D35 [In]</text></g>
+          <g class="pin-item" data-info="D32 / GPIO32 (L6): GPIO đa năng, ADC1_4, Touch — Còn trống"><circle cx="368" cy="305" r="5" fill="#475569"/><text x="380" y="309" fill="#94a3b8">D32</text></g>
+          <g class="pin-item" data-info="D33 / GPIO33 (L7): GPIO đa năng, ADC1_5 (có thể thay cho D12) — Còn trống"><circle cx="368" cy="333" r="5" fill="#475569"/><text x="380" y="337" fill="#94a3b8">D33</text></g>
+          <g class="pin-item" data-info="D25 / GPIO25 (L8): ĐANG DÙNG — Nối Echo của SR04 #3 (Thùng Còn lại)"><circle cx="368" cy="361" r="5.5" fill="#22c55e"/><text x="380" y="365" fill="#f8fafc" font-weight="bold">D25 (Echo-3)</text></g>
+          <g class="pin-item" data-info="D26 / GPIO26 (L9): ĐANG DÙNG — Nối Trig của SR04 #3 (Thùng Còn lại)"><circle cx="368" cy="389" r="5.5" fill="#facc15"/><text x="380" y="393" fill="#f8fafc" font-weight="bold">D26 (Trig-3)</text></g>
+          <g class="pin-item" data-info="D27 / GPIO27 (L10): ĐANG DÙNG — Nối Echo của SR04 #2 (Thùng Vô cơ)"><circle cx="368" cy="417" r="5.5" fill="#22c55e"/><text x="380" y="421" fill="#f8fafc" font-weight="bold">D27 (Echo-2)</text></g>
+          <g class="pin-item" data-info="D14 / GPIO14 (L11): ĐANG DÙNG — Nối Trig của SR04 #2 (Thùng Vô cơ)"><circle cx="368" cy="445" r="5.5" fill="#facc15"/><text x="380" y="449" fill="#f8fafc" font-weight="bold">D14 (Trig-2)</text></g>
+          <g class="pin-item" data-info="D12 / GPIO12 (L12): ĐANG DÙNG — Nối Echo của SR04 #1 (Thùng Hữu cơ) *Lưu ý chân boot"><circle cx="368" cy="473" r="5.5" fill="#22c55e"/><text x="380" y="477" fill="#f8fafc" font-weight="bold">D12 (Echo-1)*</text></g>
+          <g class="pin-item" data-info="D13 / GPIO13 (L13): ĐANG DÙNG — Nối Trig của SR04 #1 (Thùng Hữu cơ)"><circle cx="368" cy="501" r="5.5" fill="#facc15"/><text x="380" y="505" fill="#f8fafc" font-weight="bold">D13 (Trig-1)</text></g>
+          <g class="pin-item" data-info="GND (L14): ĐANG DÙNG — Mass chung nối GND của cả 3 cảm biến SR04"><circle cx="368" cy="529" r="5.5" fill="#64748b"/><text x="380" y="533" fill="#f8fafc" font-weight="bold">GND</text></g>
+          <g class="pin-item" data-info="VIN (L15): ĐANG DÙNG — Cấp nguồn 5V trực tiếp vào chân BAT+ của MOD0268"><circle cx="368" cy="557" r="5.5" fill="#ef4444"/><text x="380" y="561" fill="#f8fafc" font-weight="bold">VIN (5V)</text></g>
         </g>
 
         <!-- ESP32 RIGHT 15 PINS (Top to Bottom: D23 -> 3V3) -->
         <g font-size="10.5" font-family="Consolas, monospace" text-anchor="end">
-          <g class="pin-item" data-info="D23 / GPIO23 (Chân R1): VSPI MOSI — Còn trống"><circle cx="602" cy="165" r="5" fill="#475569"/><text x="590" y="169" fill="#94a3b8">D23</text></g>
-          <g class="pin-item" data-info="D22 / GPIO22 (Chân R2): I2C SCL — Còn trống"><circle cx="602" cy="193" r="5" fill="#475569"/><text x="590" y="197" fill="#94a3b8">D22 (SCL)</text></g>
-          <g class="pin-item" data-info="TX0 / GPIO1 (Chân R3): UART0 TX (dùng nạp code / Serial Monitor) — Không nên dùng"><circle cx="602" cy="221" r="5" fill="#475569"/><text x="590" y="225" fill="#94a3b8">TX0 (1)</text></g>
-          <g class="pin-item" data-info="RX0 / GPIO3 (Chân R4): UART0 RX (dùng nạp code / Serial Monitor) — Không nên dùng"><circle cx="602" cy="249" r="5" fill="#475569"/><text x="590" y="253" fill="#94a3b8">RX0 (3)</text></g>
-          <g class="pin-item" data-info="D21 / GPIO21 (Chân R5): I2C SDA — Còn trống"><circle cx="602" cy="277" r="5" fill="#475569"/><text x="590" y="281" fill="#94a3b8">D21 (SDA)</text></g>
-          <g class="pin-item" data-info="D19 / GPIO19 (Chân R6): VSPI MISO — Còn trống"><circle cx="602" cy="305" r="5" fill="#475569"/><text x="590" y="309" fill="#94a3b8">D19</text></g>
-          <g class="pin-item" data-info="D18 / GPIO18 (Chân R7): VSPI CLK — Còn trống"><circle cx="602" cy="333" r="5" fill="#475569"/><text x="590" y="337" fill="#94a3b8">D18</text></g>
-          <g class="pin-item" data-info="D5 / GPIO5 (Chân R8): VSPI CS (Strapping pin) — Còn trống"><circle cx="602" cy="361" r="5" fill="#475569"/><text x="590" y="365" fill="#94a3b8">D5</text></g>
-          <g class="pin-item" data-info="D17 / TX2 (Chân R9): TÙY CHỌN — Câu nút PLAY/STOP của MOD0268 (chế độ kéo LOW 150ms rồi thả INPUT)"><circle cx="602" cy="389" r="5.5" fill="#fb923c"/><text x="590" y="393" fill="#f8fafc" font-weight="bold">D17 (PLAY)</text></g>
-          <g class="pin-item" data-info="D16 / RX2 (Chân R10): TÙY CHỌN — Câu nút NEXT/V+ của MOD0268 (chế độ kéo LOW 150ms rồi thả INPUT)"><circle cx="602" cy="417" r="5.5" fill="#c084fc"/><text x="590" y="421" fill="#f8fafc" font-weight="bold">D16 (NEXT)</text></g>
-          <g class="pin-item" data-info="D4 / GPIO4 (Chân R11): TÙY CHỌN — Câu nút PREV/V- của MOD0268 (chế độ kéo LOW 150ms rồi thả INPUT)"><circle cx="602" cy="445" r="5.5" fill="#2dd4bf"/><text x="590" y="449" fill="#f8fafc" font-weight="bold">D4 (PREV)</text></g>
-          <g class="pin-item" data-info="D2 / GPIO2 (Chân R12): Đèn LED xanh trên bo ESP32 (Strapping pin) — Còn trống"><circle cx="602" cy="473" r="5" fill="#475569"/><text x="590" y="477" fill="#94a3b8">D2 (LED)</text></g>
-          <g class="pin-item" data-info="D15 / GPIO15 (Chân R13): Strapping pin (nên tránh kéo LOW khi boot) — Còn trống"><circle cx="602" cy="501" r="5" fill="#475569"/><text x="590" y="505" fill="#94a3b8">D15</text></g>
-          <g class="pin-item" data-info="GND (Chân R14): ĐANG DÙNG — Mass chung nối chân - (GND) của Module MOD0268"><circle cx="602" cy="529" r="5.5" fill="#64748b"/><text x="590" y="533" fill="#f8fafc" font-weight="bold">GND</text></g>
-          <g class="pin-item" data-info="3V3 (Chân R15): ĐANG DÙNG — Cấp nguồn 3.3V cho VCC của cả 3 cảm biến SR04"><circle cx="602" cy="557" r="5.5" fill="#38bdf8"/><text x="590" y="561" fill="#f8fafc" font-weight="bold">3V3</text></g>
+          <g class="pin-item" data-info="D23 / GPIO23 (R1): VSPI MOSI — Còn trống"><circle cx="602" cy="165" r="5" fill="#475569"/><text x="590" y="169" fill="#94a3b8">D23</text></g>
+          <g class="pin-item" data-info="D22 / GPIO22 (R2): I2C SCL — Còn trống"><circle cx="602" cy="193" r="5" fill="#475569"/><text x="590" y="197" fill="#94a3b8">D22 (SCL)</text></g>
+          <g class="pin-item" data-info="TX0 / GPIO1 (R3): UART0 TX (dùng nạp code / Serial Monitor) — Không nên dùng"><circle cx="602" cy="221" r="5" fill="#475569"/><text x="590" y="225" fill="#94a3b8">TX0 (1)</text></g>
+          <g class="pin-item" data-info="RX0 / GPIO3 (R4): UART0 RX (dùng nạp code / Serial Monitor) — Không nên dùng"><circle cx="602" cy="249" r="5" fill="#475569"/><text x="590" y="253" fill="#94a3b8">RX0 (3)</text></g>
+          <g class="pin-item" data-info="D21 / GPIO21 (R5): I2C SDA — Còn trống"><circle cx="602" cy="277" r="5" fill="#475569"/><text x="590" y="281" fill="#94a3b8">D21 (SDA)</text></g>
+          <g class="pin-item" data-info="D19 / GPIO19 (R6): VSPI MISO — Còn trống"><circle cx="602" cy="305" r="5" fill="#475569"/><text x="590" y="309" fill="#94a3b8">D19</text></g>
+          <g class="pin-item" data-info="D18 / GPIO18 (R7): VSPI CLK — Còn trống"><circle cx="602" cy="333" r="5" fill="#475569"/><text x="590" y="337" fill="#94a3b8">D18</text></g>
+          <g class="pin-item" data-info="D5 / GPIO5 (R8): VSPI CS (Strapping pin) — Còn trống"><circle cx="602" cy="361" r="5" fill="#475569"/><text x="590" y="365" fill="#94a3b8">D5</text></g>
+          <g class="pin-item" data-info="D17 / GPIO17 (R9): ĐANG DÙNG — Qua trở 470Ω vào chân B (ngoài cùng bên phải mặt dẹt) của C1815"><circle cx="602" cy="389" r="5.5" fill="#fb923c"/><text x="590" y="393" fill="#f8fafc" font-weight="bold">D17 (Kích C1815)</text></g>
+          <g class="pin-item" data-info="D16 / GPIO16 (R10): GPIO đa năng / RX2 — Còn trống"><circle cx="602" cy="417" r="5" fill="#475569"/><text x="590" y="421" fill="#94a3b8">D16 (RX2)</text></g>
+          <g class="pin-item" data-info="D4 / GPIO4 (R11): GPIO đa năng — Còn trống"><circle cx="602" cy="445" r="5" fill="#475569"/><text x="590" y="449" fill="#94a3b8">D4</text></g>
+          <g class="pin-item" data-info="D2 / GPIO2 (R12): Đèn LED xanh trên bo ESP32 (Strapping pin) — Còn trống"><circle cx="602" cy="473" r="5" fill="#475569"/><text x="590" y="477" fill="#94a3b8">D2 (LED)</text></g>
+          <g class="pin-item" data-info="D15 / GPIO15 (R13): Strapping pin — Còn trống"><circle cx="602" cy="501" r="5" fill="#475569"/><text x="590" y="505" fill="#94a3b8">D15</text></g>
+          <g class="pin-item" data-info="GND (R14): ĐANG DÙNG — Nối chân E (ngoài cùng bên trái mặt dẹt) của Transistor C1815"><circle cx="602" cy="529" r="5.5" fill="#64748b"/><text x="590" y="533" fill="#f8fafc" font-weight="bold">GND</text></g>
+          <g class="pin-item" data-info="3V3 (R15): ĐANG DÙNG — Cấp nguồn 3.3V cho VCC của cả 3 cảm biến SR04"><circle cx="602" cy="557" r="5.5" fill="#38bdf8"/><text x="590" y="561" fill="#f8fafc" font-weight="bold">3V3</text></g>
         </g>
 
         <!-- Sensor 1: Huu co -->
@@ -281,53 +275,50 @@
           <text x="192" y="540">GND (Đen)</text><circle cx="202" cy="536" r="4" fill="#64748b"/>
         </g>
 
-        <!-- MOD0268 / MP3-01-PCB Audio Module (Exact user module) -->
-        <rect x="720" y="155" width="235" height="275" rx="12" fill="#1e3a8a" stroke="#60a5fa" stroke-width="2" />
-        <!-- MicroSD card slot illustration -->
-        <rect x="716" y="175" width="44" height="58" rx="4" fill="#94a3b8" stroke="#cbd5e1" stroke-width="1.5" />
-        <text x="738" y="202" text-anchor="middle" fill="#0f172a" font-size="9.5" font-weight="bold">Thẻ TF</text>
-        <text x="738" y="215" text-anchor="middle" fill="#0f172a" font-size="8.5">MicroSD</text>
+        <!-- Top-right Summary Banner -->
+        <rect x="655" y="75" width="325" height="70" rx="10" fill="#0f293a" stroke="#fb923c" stroke-width="1.5" />
+        <text x="817" y="96" text-anchor="middle" fill="#fdba74" font-size="11.5" font-weight="bold">MẠCH ĐÓNG/NGẮT NGUỒN (TRANSISTOR C1815)</text>
+        <text x="817" y="114" text-anchor="middle" fill="#e2e8f0" font-size="10">Kích D17 = HIGH (3.3V) → C1815 nối GND cấp nguồn cho module</text>
+        <text x="817" y="131" text-anchor="middle" fill="#93c5fd" font-size="10">Tự phát file 001.mp3 ("Xin cảm ơn!") trong 3s rồi D17 = LOW</text>
 
-        <text x="855" y="185" text-anchor="middle" fill="#fff" font-size="13" font-weight="bold">MODULE MOD0268</text>
-        <text x="855" y="202" text-anchor="middle" fill="#bfdbfe" font-size="10">MP3-01-PCB (GPD2846A)</text>
-        <text x="855" y="217" text-anchor="middle" fill="#fde047" font-size="9.5">3.7V–5V • 2W (Không có RX/TX)</text>
+        <!-- MOD0268 / MP3-01-PCB Audio Module (Exact PCB Layout) -->
+        <rect x="755" y="165" width="220" height="230" rx="12" fill="#1e3a8a" stroke="#60a5fa" stroke-width="2" />
+        <!-- MicroSD card slot -->
+        <rect x="750" y="185" width="42" height="58" rx="4" fill="#94a3b8" stroke="#cbd5e1" stroke-width="1.5" />
+        <text x="771" y="210" text-anchor="middle" fill="#0f172a" font-size="9.5" font-weight="bold">Thẻ TF</text>
+        <text x="771" y="223" text-anchor="middle" fill="#0f172a" font-size="8.5">001.mp3</text>
+
+        <text x="875" y="193" text-anchor="middle" fill="#fff" font-size="13" font-weight="bold">MODULE MOD0268</text>
+        <text x="875" y="209" text-anchor="middle" fill="#bfdbfe" font-size="9.8">MP3-01-PCB (Chép 1 file 001.mp3)</text>
+
+        <!-- 6 rectangular button pads (unconnected) -->
+        <g fill="#cbd5e1" opacity="0.65">
+          <rect x="932" y="185" width="12" height="7" rx="1"/><rect x="948" y="185" width="12" height="7" rx="1"/>
+          <rect x="932" y="197" width="12" height="7" rx="1"/><rect x="948" y="197" width="12" height="7" rx="1"/>
+          <rect x="932" y="209" width="12" height="7" rx="1"/><rect x="948" y="209" width="12" height="7" rx="1"/>
+        </g>
+        <text x="924" y="228" text-anchor="end" fill="#93c5fd" font-size="8.5">6 pad nút (bỏ trống)</text>
 
         <!-- IC chips inside module -->
-        <rect x="795" y="232" width="60" height="26" rx="3" fill="#0f172a" stroke="#475569" />
-        <text x="825" y="249" text-anchor="middle" fill="#94a3b8" font-size="8.5">GPD2846A</text>
-        <rect x="870" y="234" width="38" height="22" rx="3" fill="#0f172a" stroke="#475569" />
-        <text x="889" y="248" text-anchor="middle" fill="#94a3b8" font-size="8.5">8002A</text>
+        <rect x="815" y="242" width="54" height="22" rx="3" fill="#0f172a" stroke="#475569" />
+        <text x="842" y="256" text-anchor="middle" fill="#94a3b8" font-size="8.5">U1 (JL)</text>
+        <rect x="880" y="242" width="44" height="22" rx="3" fill="#0f172a" stroke="#475569" />
+        <text x="902" y="256" text-anchor="middle" fill="#94a3b8" font-size="8.5">U4 Amp</text>
 
-        <!-- Module Pads & Tactile Buttons -->
+        <!-- Real PCB Pads: BAT+ / GND (left) and SP- / SP+ (right) -->
         <g font-size="10.5" font-family="Consolas, monospace" fill="#e2e8f0">
-          <!-- Power pads -->
-          <circle cx="732" cy="290" r="4.5" fill="#ef4444"/><text x="742" y="294">+ (VCC 3.7-5V)</text>
-          <circle cx="732" cy="318" r="4.5" fill="#64748b"/><text x="742" y="322">- (GND)</text>
-
-          <!-- Tactile button tap pads (optional ESP32 control) -->
-          <rect x="875" y="348" width="66" height="16" rx="3" fill="#172554" stroke="#fb923c" stroke-width="1"/>
-          <text x="908" y="359" text-anchor="middle" fill="#fdba74" font-size="8.5">BTN PLAY</text>
-          <circle cx="732" cy="356" r="4.5" fill="#fb923c"/><text x="742" y="360">Nút PLAY/STOP*</text>
-
-          <rect x="875" y="376" width="66" height="16" rx="3" fill="#172554" stroke="#c084fc" stroke-width="1"/>
-          <text x="908" y="387" text-anchor="middle" fill="#d8b4fe" font-size="8.5">BTN NEXT</text>
-          <circle cx="732" cy="384" r="4.5" fill="#c084fc"/><text x="742" y="388">Nút NEXT/V+*</text>
-
-          <rect x="875" y="404" width="66" height="16" rx="3" fill="#172554" stroke="#2dd4bf" stroke-width="1"/>
-          <text x="908" y="415" text-anchor="middle" fill="#5eead4" font-size="8.5">BTN PREV</text>
-          <circle cx="732" cy="412" r="4.5" fill="#2dd4bf"/><text x="742" y="416">Nút PREV/V-*</text>
-
-          <!-- Speaker pads -->
-          <circle cx="943" cy="290" r="4.5" fill="#f472b6"/><text x="933" y="294" text-anchor="end">SP+</text>
-          <circle cx="943" cy="318" r="4.5" fill="#f472b6"/><text x="933" y="322" text-anchor="end">SP-</text>
+          <circle cx="767" cy="308" r="4.5" fill="#ef4444"/><text x="777" y="312" font-weight="bold">BAT+ (5V)</text>
+          <circle cx="767" cy="368" r="4.5" fill="#f97316"/><text x="777" y="372" font-weight="bold">GND (vào C)</text>
+          <circle cx="963" cy="308" r="4.5" fill="#f472b6"/><text x="953" y="312" text-anchor="end" font-weight="bold">SP-</text>
+          <circle cx="963" cy="368" r="4.5" fill="#f472b6"/><text x="953" y="372" text-anchor="end" font-weight="bold">SP+</text>
         </g>
 
         <!-- Speaker -->
-        <rect x="755" y="495" width="165" height="90" rx="10" fill="#1f2937" stroke="#9ca3af" stroke-width="2" />
-        <text x="837" y="523" text-anchor="middle" fill="#fff" font-size="13" font-weight="bold">LOA (4–8Ω 2W–3W)</text>
-        <text x="837" y="539" text-anchor="middle" fill="#9ca3af" font-size="10">Đấu trực tiếp vào SP+ / SP-</text>
-        <circle cx="798" cy="563" r="4.5" fill="#f472b6"/><text x="808" y="567" fill="#e5e7eb" font-size="11">Cực +</text>
-        <circle cx="865" cy="563" r="4.5" fill="#f472b6"/><text x="875" y="567" fill="#e5e7eb" font-size="11">Cực -</text>
+        <rect x="785" y="452" width="170" height="84" rx="10" fill="#1f2937" stroke="#9ca3af" stroke-width="2" />
+        <text x="870" y="478" text-anchor="middle" fill="#fff" font-size="13" font-weight="bold">LOA (8Ω 2W–3W)</text>
+        <text x="870" y="494" text-anchor="middle" fill="#9ca3af" font-size="9.5">Đấu thẳng vào SP+ / SP-</text>
+        <circle cx="830" cy="516" r="4.5" fill="#f472b6"/><text x="840" y="520" fill="#e5e7eb" font-size="11">Cực +</text>
+        <circle cx="900" cy="516" r="4.5" fill="#f472b6"/><text x="910" y="520" fill="#e5e7eb" font-size="11">Cực -</text>
 
         <!-- WIRES: 3V3 bus from ESP32 Right #15 (602,557) to 3 SR04 VCC -->
         <path class="wire pwr s1" d="M602,557 L628,557 L628,650 L232,650 L232,151 L202,151" stroke="#38bdf8" />
@@ -339,30 +330,83 @@
         <path class="wire pwr s2" d="M202,376 L248,376" stroke="#64748b" />
         <path class="wire pwr s3" d="M202,536 L248,536 L248,529" stroke="#64748b" />
 
-        <!-- SR04 #1 Signals (D13 Trig-1, D12 Echo-1) -->
+        <!-- SR04 #1 Signals -->
         <path class="wire s1" d="M202,173 L324,173 L324,501 L368,501" stroke="#facc15" />
         <path class="wire s1" d="M202,195 L310,195 L310,473 L368,473" stroke="#22c55e" />
 
-        <!-- SR04 #2 Signals (D14 Trig-2, D27 Echo-2) -->
+        <!-- SR04 #2 Signals -->
         <path class="wire s2" d="M202,333 L296,333 L296,445 L368,445" stroke="#facc15" />
         <path class="wire s2" d="M202,355 L284,355 L284,417 L368,417" stroke="#22c55e" />
 
-        <!-- SR04 #3 Signals (D26 Trig-3, D25 Echo-3) -->
+        <!-- SR04 #3 Signals -->
         <path class="wire s3" d="M202,493 L272,493 L272,389 L368,389" stroke="#facc15" />
         <path class="wire s3" d="M202,515 L260,515 L260,361 L368,361" stroke="#22c55e" />
 
-        <!-- MOD0268 Power Wires (VIN 5V & GND) -->
-        <path class="wire pwr audio" d="M368,557 L342,557 L342,670 L664,670 L664,290 L732,290" stroke="#ef4444" />
-        <path class="wire pwr audio" d="M602,529 L648,529 L648,318 L732,318" stroke="#64748b" />
+        <!-- Audio Power & Transistor C1815 Wires -->
+        <!-- ESP32 VIN (5V) -> MOD0268 BAT+ -->
+        <path class="wire pwr audio" d="M368,557 L342,557 L342,674 L658,674 L658,308 L767,308" stroke="#ef4444" />
 
-        <!-- MOD0268 Optional Button-Tap Control Wires (Dashed) -->
-        <path class="wire opt audio" d="M602,389 L680,389 L680,356 L732,356" stroke="#fb923c" />
-        <path class="wire opt audio" d="M602,417 L692,417 L692,384 L732,384" stroke="#c084fc" />
-        <path class="wire opt audio" d="M602,445 L704,445 L704,412 L732,412" stroke="#2dd4bf" />
+        <!-- Optional 100uF / 16V Decoupling Capacitor across BAT+ (308) and MOD0268 GND (368) -->
+        <g class="audio">
+          <line x1="734" y1="308" x2="734" y2="334" stroke="#94a3b8" stroke-width="2" />
+          <line x1="724" y1="334" x2="744" y2="334" stroke="#e2e8f0" stroke-width="2.5" />
+          <path d="M724,344 Q734,337 744,344" fill="none" stroke="#e2e8f0" stroke-width="2.5" />
+          <line x1="734" y1="341" x2="734" y2="368" stroke="#94a3b8" stroke-width="2" />
+          <text x="741" y="329" fill="#ef4444" font-size="10" font-weight="bold">+</text>
+          <text x="720" y="298" text-anchor="middle" fill="#cbd5e1" font-size="9.5">Tụ 100µF/16V</text>
+        </g>
+
+        <!-- ESP32 D17 -> Resistor 470Ω -> Transistor Base (B) -->
+        <path class="wire audio" d="M602,389 L620,389" stroke="#fb923c" />
+        <rect x="620" y="382" width="32" height="14" rx="3" fill="#b45309" stroke="#fb923c" stroke-width="1.5" />
+        <text x="636" y="376" text-anchor="middle" fill="#fdba74" font-size="9.5" font-weight="bold">470Ω</text>
+        <path class="wire audio" d="M652,389 L672,389 L672,435 L692,435" stroke="#fb923c" />
+
+        <!-- Transistor NPN C1815 Symbol (centered at 702, 435) -->
+        <g>
+          <circle cx="702" cy="435" r="20" fill="#0f172a" stroke="#e2e8f0" stroke-width="2" />
+          <line x1="693" y1="423" x2="693" y2="447" stroke="#fb923c" stroke-width="2.5" />
+          <line x1="693" y1="429" x2="712" y2="417" stroke="#f97316" stroke-width="2.5" />
+          <line x1="693" y1="441" x2="712" y2="453" stroke="#64748b" stroke-width="2.5" />
+          <polygon points="712,453 704,452 708,446" fill="#cbd5e1" />
+          <text x="681" y="430" fill="#fdba74" font-size="10" font-weight="bold">B</text>
+          <text x="717" y="417" fill="#fb923c" font-size="10" font-weight="bold">C</text>
+          <text x="717" y="458" fill="#cbd5e1" font-size="10" font-weight="bold">E</text>
+          <text x="702" y="472" text-anchor="middle" fill="#f8fafc" font-size="10.5" font-weight="bold">Transistor C1815</text>
+          <text x="702" y="485" text-anchor="middle" fill="#fde047" font-size="9">(Mặt dẹt: E – C – B)</text>
+        </g>
+
+        <!-- Transistor C -> MOD0268 GND -->
+        <path class="wire audio" d="M712,417 L712,368 L767,368" stroke="#f97316" />
+
+        <!-- Transistor E -> ESP32 GND -->
+        <path class="wire pwr audio" d="M712,453 L712,529 L602,529" stroke="#64748b" />
 
         <!-- Speaker Wires -->
-        <path class="wire audio" d="M943,290 L966,290 L966,612 L798,612 L798,563" stroke="#f472b6" />
-        <path class="wire audio" d="M943,318 L956,318 L956,600 L865,600 L865,563" stroke="#f472b6" />
+        <path class="wire audio" d="M963,308 L988,308 L988,566 L900,566 L900,516" stroke="#f472b6" />
+        <path class="wire audio" d="M963,368 L978,368 L978,554 L830,554 L830,516" stroke="#f472b6" />
+
+        <!-- Physical Pinout Guide Box for C1815 (Looking straight at Flat Face) -->
+        <rect x="672" y="582" width="318" height="106" rx="10" fill="#172554" stroke="#facc15" stroke-width="1.5" />
+        <text x="831" y="601" text-anchor="middle" fill="#fde047" font-size="10.5" font-weight="bold">NHÌN THẲNG MẶT DẸT CÓ CHỮ CỦA C1815</text>
+
+        <!-- Physical TO-92 Front View -->
+        <rect x="692" y="612" width="60" height="32" rx="4" fill="#111827" stroke="#94a3b8" stroke-width="1.5" />
+        <text x="722" y="632" text-anchor="middle" fill="#f8fafc" font-size="11" font-weight="bold">C1815</text>
+        <!-- 3 legs pointing down: E (left), C (mid), B (right) -->
+        <line x1="704" y1="644" x2="704" y2="665" stroke="#94a3b8" stroke-width="3" />
+        <line x1="722" y1="644" x2="722" y2="665" stroke="#f97316" stroke-width="3" />
+        <line x1="740" y1="644" x2="740" y2="665" stroke="#fb923c" stroke-width="3" />
+        <text x="704" y="678" text-anchor="middle" fill="#cbd5e1" font-size="10.5" font-weight="bold">E</text>
+        <text x="722" y="678" text-anchor="middle" fill="#fb923c" font-size="10.5" font-weight="bold">C</text>
+        <text x="740" y="678" text-anchor="middle" fill="#fdba74" font-size="10.5" font-weight="bold">B</text>
+
+        <!-- Pin wiring text right next to physical drawing -->
+        <g font-size="10" font-family="Consolas, monospace" fill="#e2e8f0">
+          <text x="766" y="625">1. Trái (E) → Nối GND ESP32 (R14)</text>
+          <text x="766" y="646">2. Giữa (C) → Nối GND của MOD0268</text>
+          <text x="766" y="667">3. Phải (B) → Qua trở 470Ω → D17</text>
+        </g>
       </svg>
 
       <div class="pin-bar" id="pinInfo">
@@ -370,26 +414,30 @@
       </div>
 
       <div class="legend">
-        <span><i class="dot" style="background:#ef4444"></i>Nguồn 5V (VIN)</span>
+        <span><i class="dot" style="background:#ef4444"></i>Nguồn 5V (VIN → BAT+)</span>
+        <span><i class="dot" style="background:#fb923c"></i>Tín hiệu D17 → 470Ω → Chân B (phải)</span>
+        <span><i class="dot" style="background:#f97316"></i>Chân C (giữa) → GND của MOD0268</span>
         <span><i class="dot" style="background:#38bdf8"></i>Nguồn 3.3V</span>
-        <span><i class="dot" style="background:#64748b"></i>Mass (GND)</span>
+        <span><i class="dot" style="background:#64748b"></i>Mass (GND chung / Chân E trái)</span>
         <span><i class="dot" style="background:#facc15"></i>Trig (SR04)</span>
         <span><i class="dot" style="background:#22c55e"></i>Echo (SR04)</span>
         <span><i class="dot" style="background:#f472b6"></i>Loa (SP+ / SP-)</span>
-        <span><i class="dot" style="background:#fb923c"></i>Nét đứt: Câu dây nút nhấn (tùy chọn)</span>
       </div>
 
-      <div class="note warn">
-        <b>Lưu ý quan trọng về Module Thẻ Nhớ MOD0268 (MP3-01-PCB / GPD2846A):</b><br/>
-        1. Module trong ảnh của bạn dùng IC <code>GPD2846A</code> + khuếch đại <code>8002A</code>, <b>KHÔNG có chân UART (RX / TX)</b> như DFPlayer Mini hay JQ6500. Trên mạch chỉ có 4 pad hàn (<code>+</code>, <code>-</code>, <code>SP+</code>, <code>SP-</code>) và 3 nút nhấn SMD (<code>PREV/V-</code>, <code>PLAY/STOP</code>, <code>NEXT/V+</code>).<br/>
-        2. <b>Cách nối với ESP32 nếu dùng chính module này:</b> Cấp nguồn <code>VIN (5V)</code> → <code>+</code>, <code>GND</code> → <code>-</code>, loa vào <code>SP+ / SP-</code>. Nếu muốn ESP32 bấm nút tự động, hàn dây mảnh từ <b>chân tín hiệu của nút nhấn</b> (cực không nối GND) về <code>D17</code> (PLAY), <code>D16</code> (NEXT), <code>D4</code> (PREV). Trong code ESP32 phải giả lập nhấn nút kiểu cực hở: <code>pinMode(pin, OUTPUT); digitalWrite(pin, LOW); delay(150); pinMode(pin, INPUT);</code> (tuyệt đối <b>không</b> xuất <code>HIGH</code>).<br/>
-        3. <b>Lưu ý giới hạn:</b> Module này tự phát khi cấp điện và chỉ chuyển bài tuần tự (Next/Prev), không nhận lệnh chọn chính xác bài số 1/2/3 qua Serial. Nếu dự án bắt buộc phát <b>đúng câu thoại riêng cho từng loại rác</b>, bạn nên cân nhắc đổi sang <b>DFPlayer Mini (MP3-TF-16P)</b> dùng UART <code>D16/D17</code>.
+      <div class="note info">
+        <b>Hướng dẫn đấu Transistor C1815 khi nhìn thẳng vào mặt dẹt:</b><br/>
+        1. Cầm con <code>C1815</code> sao cho <b>mặt phẳng có in chữ <code>C1815</code> quay thẳng về phía mắt bạn</b>, 3 chân hướng xuống dưới. Thứ tự từ <b>Trái sang Phải</b> là <b><code>E</code> (Trái) — <code>C</code> (Giữa) — <code>B</code> (Phải)</b>.<br/>
+        2. <b>Đấu đúng 3 chân của C1815:</b><br/>
+        &nbsp;&nbsp;• Chân <b><code>E</code> (ngoài cùng bên trái)</b>: nối vào chân <code>GND</code> của ESP32.<br/>
+        &nbsp;&nbsp;• Chân <b><code>C</code> (chân ở giữa)</b>: nối vào lỗ <code>GND</code> trên bo <code>MOD0268</code> *(tuyệt đối không nối lỗ <code>GND</code> của <code>MOD0268</code> thẳng xuống <code>GND</code> ESP32)*.<br/>
+        &nbsp;&nbsp;• Chân <b><code>B</code> (ngoài cùng bên phải)</b>: nối qua điện trở <code>470Ω</code> (hoặc <code>1kΩ</code>) vào chân <code>D17</code> của ESP32.<br/>
+        3. <b>Lưu ý giới hạn dòng của C1815:</b> <code>C1815</code> chịu dòng tối đa khoảng <code>150mA</code> (nhỏ hơn <code>S8050</code>). Nên dùng loa <code>8Ω</code> hoặc chỉnh âm lượng file <code>001.mp3</code> vừa phải (~60–70%) để loa không bị rè và <code>C1815</code> không bị nóng.
       </div>
 
       <div class="note">
         <b>Lưu ý cho 3 cảm biến siêu âm HC-SR04:</b><br/>
         1. Bản HC-SR04 đời mới hỗ trợ <code>3.3V – 5V</code> có thể cấp thẳng <code>VCC</code> vào <b>3V3</b> của ESP32 để chân <code>Echo</code> an toàn ở mức 3.3V. Nếu đo không ổn định thì chuyển <code>VCC</code> sang <b>VIN (5V)</b> và mắc cầu phân áp hoặc điện trở <code>1kΩ</code> cho chân <code>Echo</code>.<br/>
-        2. Chân <b>D12</b> là chân boot (MTDI): tránh để vật che sát cảm biến #1 lúc cấp nguồn (hoặc dời sang <b>D33</b> ngay phía trên trên sơ đồ).
+        2. Chân <b>D12</b> là chân boot (MTDI): tránh để vật che sát cảm biến #1 lúc cấp nguồn (hoặc dời sang <b>D33</b>).
       </div>
     </div>
 
@@ -404,31 +452,33 @@
           <thead>
             <tr>
               <th>Linh kiện</th>
-              <th>Chân linh kiện</th>
-              <th>Chân ESP32</th>
+              <th>Chân (nhìn mặt dẹt)</th>
+              <th>Đấu vào</th>
             </tr>
           </thead>
           <tbody>
-            <tr><td rowspan="4"><span class="badge" style="background:#1d4ed8;">SR04 #1<br/>(Hữu cơ)</span></td><td>VCC (Đỏ)</td><td><code>3V3</code> (R15)</td></tr>
-            <tr><td>Trig (Vàng)</td><td><code>D13</code> (L13)</td></tr>
-            <tr><td>Echo (Xanh lá)</td><td><code>D12</code> (L12)*</td></tr>
-            <tr><td>GND (Đen)</td><td><code>GND</code> (L14)</td></tr>
+            <tr><td rowspan="4"><span class="badge" style="background:#1d4ed8;">SR04 #1<br/>(Hữu cơ)</span></td><td>VCC (Đỏ)</td><td>ESP32 <code>3V3</code> (R15)</td></tr>
+            <tr><td>Trig (Vàng)</td><td>ESP32 <code>D13</code> (L13)</td></tr>
+            <tr><td>Echo (Xanh lá)</td><td>ESP32 <code>D12</code> (L12)*</td></tr>
+            <tr><td>GND (Đen)</td><td>ESP32 <code>GND</code> (L14)</td></tr>
 
-            <tr><td rowspan="4"><span class="badge" style="background:#0f766e;">SR04 #2<br/>(Vô cơ)</span></td><td>VCC (Đỏ)</td><td><code>3V3</code> (R15)</td></tr>
-            <tr><td>Trig (Vàng)</td><td><code>D14</code> (L11)</td></tr>
-            <tr><td>Echo (Xanh lá)</td><td><code>D27</code> (L10)</td></tr>
-            <tr><td>GND (Đen)</td><td><code>GND</code> (L14)</td></tr>
+            <tr><td rowspan="4"><span class="badge" style="background:#0f766e;">SR04 #2<br/>(Vô cơ)</span></td><td>VCC (Đỏ)</td><td>ESP32 <code>3V3</code> (R15)</td></tr>
+            <tr><td>Trig (Vàng)</td><td>ESP32 <code>D14</code> (L11)</td></tr>
+            <tr><td>Echo (Xanh lá)</td><td>ESP32 <code>D27</code> (L10)</td></tr>
+            <tr><td>GND (Đen)</td><td>ESP32 <code>GND</code> (L14)</td></tr>
 
-            <tr><td rowspan="4"><span class="badge" style="background:#7c3aed;">SR04 #3<br/>(Còn lại)</span></td><td>VCC (Đỏ)</td><td><code>3V3</code> (R15)</td></tr>
-            <tr><td>Trig (Vàng)</td><td><code>D26</code> (L9)</td></tr>
-            <tr><td>Echo (Xanh lá)</td><td><code>D25</code> (L8)</td></tr>
-            <tr><td>GND (Đen)</td><td><code>GND</code> (L14)</td></tr>
+            <tr><td rowspan="4"><span class="badge" style="background:#7c3aed;">SR04 #3<br/>(Còn lại)</span></td><td>VCC (Đỏ)</td><td>ESP32 <code>3V3</code> (R15)</td></tr>
+            <tr><td>Trig (Vàng)</td><td>ESP32 <code>D26</code> (L9)</td></tr>
+            <tr><td>Echo (Xanh lá)</td><td>ESP32 <code>D25</code> (L8)</td></tr>
+            <tr><td>GND (Đen)</td><td>ESP32 <code>GND</code> (L14)</td></tr>
 
-            <tr><td rowspan="7"><span class="badge" style="background:#b45309;">Module<br/>MOD0268</span></td><td><code>+</code> (VCC 3.7–5V)</td><td><code>VIN (5V)</code> (L15)</td></tr>
-            <tr><td><code>-</code> (GND)</td><td><code>GND</code> (R14)</td></tr>
-            <tr><td>Nút <code>PLAY/STOP</code>*</td><td><code>D17</code> (R9) <i>(tùy chọn)</i></td></tr>
-            <tr><td>Nút <code>NEXT/V+</code>*</td><td><code>D16</code> (R10) <i>(tùy chọn)</i></td></tr>
-            <tr><td>Nút <code>PREV/V-</code>*</td><td><code>D4</code> (R11) <i>(tùy chọn)</i></td></tr>
+            <tr><td rowspan="3"><span class="badge" style="background:#c2410c;">Transistor<br/>C1815</span></td><td>Chân <code>E</code> (Trái)</td><td>ESP32 <code>GND</code> (R14)</td></tr>
+            <tr><td>Chân <code>C</code> (Giữa)</td><td>Chân <code>GND</code> của <code>MOD0268</code></td></tr>
+            <tr><td>Chân <code>B</code> (Phải)</td><td>Qua trở <code>470Ω</code> → ESP32 <code>D17</code> (R9)</td></tr>
+
+            <tr><td rowspan="5"><span class="badge" style="background:#1d4ed8;">MOD0268<br/>(MP3-01)</span></td><td><code>BAT+</code></td><td>ESP32 <code>VIN (5V)</code> (L15)</td></tr>
+            <tr><td><code>GND</code></td><td>Chân <code>C</code> (giữa) của <code>C1815</code></td></tr>
+            <tr><td>6 pad nút bấm</td><td><i>Bỏ trống (không cần hàn)</i></td></tr>
             <tr><td><code>SP+</code></td><td>Cực <code>+</code> của Loa</td></tr>
             <tr><td><code>SP-</code></td><td>Cực <code>-</code> của Loa</td></tr>
           </tbody>
@@ -454,13 +504,13 @@
             <tr><td>6</td><td><code>D32</code> <span class="badge status-free">Trống</span></td><td><code>D19</code> <span class="badge status-free">Trống</span></td><td>6</td></tr>
             <tr><td>7</td><td><code>D33</code> <span class="badge status-free">Dự phòng</span></td><td><code>D18</code> <span class="badge status-free">Trống</span></td><td>7</td></tr>
             <tr><td>8</td><td><code>D25</code> <span class="badge status-used">Echo-3</span></td><td><code>D5</code> <span class="badge status-free">Trống</span></td><td>8</td></tr>
-            <tr><td>9</td><td><code>D26</code> <span class="badge status-used">Trig-3</span></td><td><code>D17</code> <span class="badge status-used">PLAY*</span></td><td>9</td></tr>
-            <tr><td>10</td><td><code>D27</code> <span class="badge status-used">Echo-2</span></td><td><code>D16</code> <span class="badge status-used">NEXT*</span></td><td>10</td></tr>
-            <tr><td>11</td><td><code>D14</code> <span class="badge status-used">Trig-2</span></td><td><code>D4</code> <span class="badge status-used">PREV*</span></td><td>11</td></tr>
+            <tr><td>9</td><td><code>D26</code> <span class="badge status-used">Trig-3</span></td><td><code>D17</code> <span class="badge status-used">C1815 (B)</span></td><td>9</td></tr>
+            <tr><td>10</td><td><code>D27</code> <span class="badge status-used">Echo-2</span></td><td><code>D16</code> <span class="badge status-free">Trống</span></td><td>10</td></tr>
+            <tr><td>11</td><td><code>D14</code> <span class="badge status-used">Trig-2</span></td><td><code>D4</code> <span class="badge status-free">Trống</span></td><td>11</td></tr>
             <tr><td>12</td><td><code>D12</code> <span class="badge status-warn">Echo-1*</span></td><td><code>D2</code> <span class="badge status-free">LED</span></td><td>12</td></tr>
             <tr><td>13</td><td><code>D13</code> <span class="badge status-used">Trig-1</span></td><td><code>D15</code> <span class="badge status-free">Boot</span></td><td>13</td></tr>
-            <tr><td>14</td><td><code>GND</code> <span class="badge status-used">SR04</span></td><td><code>GND</code> <span class="badge status-used">MP3</span></td><td>14</td></tr>
-            <tr><td>15</td><td><code>VIN</code> <span class="badge status-used">5V MP3</span></td><td><code>3V3</code> <span class="badge status-used">SR04</span></td><td>15</td></tr>
+            <tr><td>14</td><td><code>GND</code> <span class="badge status-used">SR04</span></td><td><code>GND</code> <span class="badge status-used">C1815 (E)</span></td><td>14</td></tr>
+            <tr><td>15</td><td><code>VIN</code> <span class="badge status-used">5V BAT+</span></td><td><code>3V3</code> <span class="badge status-used">SR04</span></td><td>15</td></tr>
           </tbody>
         </table>
       </div>
